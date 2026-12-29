@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { Home, CalendarDays, Mic, Wallet, User, Plus } from "lucide-react";
 import CatatSheet, { ParsedTransaction } from "@/components/CatatSheet";
 import CashflowDeltaFlight, {
@@ -12,11 +12,13 @@ import CashflowDeltaFlight, {
 } from "@/components/CashflowDeltaFlight";
 import { usePersona } from "@/components/PersonaProvider";
 import { getWallets, saveTransaction } from "@/lib/transactions";
+import { playCatatSound } from "@/lib/catatSound";
 
 interface BottomNavProps {
   onCatatClick?: () => void;
   onTransactionSaved?: (data: ParsedTransaction) => void;
   openCatatSignal?: number;
+  streakDays?: number;
 }
 
 const normalizeDeltaType = (rawType?: string): DeltaTxType => {
@@ -34,24 +36,46 @@ export default function BottomNav({
   onCatatClick,
   onTransactionSaved,
   openCatatSignal,
+  streakDays = 0,
 }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { persona } = usePersona();
   const [isCatatOpen, setIsCatatOpen] = useState(false);
-  const [deltaFlight, setDeltaFlight] = useState<CashflowDeltaPayload | null>(null);
+  const [deltaFlight, setDeltaFlight] = useState<CashflowDeltaPayload | null>(
+    null
+  );
+  const [coinBurstKey, setCoinBurstKey] = useState<number | null>(null);
   const deltaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastHandledSignalRef = useRef<number>(0);
 
   useEffect(() => {
-    if (openCatatSignal && openCatatSignal > 0) {
+    if (
+      openCatatSignal &&
+      openCatatSignal > 0 &&
+      openCatatSignal !== lastHandledSignalRef.current
+    ) {
+      lastHandledSignalRef.current = openCatatSignal;
+      playCatatSound("tap", { personaId: persona.id, streakDays });
       setIsCatatOpen(true);
     }
-  }, [openCatatSignal]);
+  }, [openCatatSignal, persona.id, streakDays]);
 
   useEffect(() => {
     return () => {
       if (deltaTimerRef.current) clearTimeout(deltaTimerRef.current);
+      if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
     };
+  }, []);
+
+  const triggerCoinBurst = useCallback(() => {
+    if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+    const id = Date.now();
+    setCoinBurstKey(id);
+    burstTimerRef.current = setTimeout(() => {
+      setCoinBurstKey(null);
+    }, 900);
   }, []);
 
   const triggerDeltaFlight = useCallback(
@@ -81,38 +105,51 @@ export default function BottomNav({
   ];
 
   const handleCatatPress = () => {
+    playCatatSound("tap", { personaId: persona.id, streakDays });
     onCatatClick?.();
     setIsCatatOpen(true);
   };
 
   const handleSaveToSupabase = async (data: ParsedTransaction) => {
-    const wallets = await getWallets();
-    if (wallets.length === 0) {
-      throw new Error(
-        "Belum ada dompet! Tambahkan minimal 1 akun di tab Dompet dulu."
+    try {
+      const wallets = await getWallets();
+      if (wallets.length === 0) {
+        playCatatSound("error", { personaId: persona.id, streakDays });
+        throw new Error(
+          "Belum ada dompet! Tambahkan minimal 1 akun di tab Dompet dulu."
+        );
+      }
+      const targetWalletId = data.wallet_id || wallets[0].id;
+      const targetWallet =
+        wallets.find(
+          (w: { id: string; name?: string }) => w.id === targetWalletId
+        ) || wallets[0];
+
+      await saveTransaction(data, targetWalletId);
+
+      const amountNum = Number(
+        (data as { amount?: number | string }).amount ?? 0
       );
+      const rawType = (data as { type?: string }).type;
+
+      playCatatSound("coin_drop", { personaId: persona.id, streakDays });
+      playCatatSound("save_success", { personaId: persona.id, streakDays });
+      triggerCoinBurst();
+
+      if (amountNum > 0) {
+        triggerDeltaFlight(
+          amountNum,
+          normalizeDeltaType(rawType),
+          targetWallet?.name || "Dompet"
+        );
+      }
+
+      onTransactionSaved?.(data);
+      router.refresh();
+    } catch (err) {
+      playCatatSound("error", { personaId: persona.id, streakDays });
+      throw err;
     }
-    const targetWalletId = data.wallet_id || wallets[0].id;
-    const targetWallet =
-      wallets.find((w: { id: string; name?: string }) => w.id === targetWalletId) ||
-      wallets[0];
-
-    await saveTransaction(data, targetWalletId);
-
-    const amountNum = Number(
-      (data as { amount?: number | string }).amount ?? 0
-    );
-    const rawType = (data as { type?: string }).type;
-    if (amountNum > 0) {
-      triggerDeltaFlight(
-        amountNum,
-        normalizeDeltaType(rawType),
-        targetWallet?.name || "Dompet"
-      );
-    }
-
-    onTransactionSaved?.(data);
-    router.refresh();
   };
 
   return (
@@ -129,6 +166,9 @@ export default function BottomNav({
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() =>
+                    playCatatSound("tap", { personaId: persona.id, streakDays })
+                  }
                   className="flex flex-col items-center gap-1 group"
                 >
                   <Icon
@@ -155,13 +195,33 @@ export default function BottomNav({
               <motion.span
                 aria-hidden="true"
                 animate={{ scale: [1, 1.32, 1], opacity: [0.35, 0, 0.35] }}
-                transition={{ duration: 2.6, repeat: Infinity, ease: "easeOut" }}
+                transition={{
+                  duration: 2.6,
+                  repeat: Infinity,
+                  ease: "easeOut",
+                }}
                 style={{ backgroundColor: persona.accent }}
                 className="pointer-events-none absolute top-0 w-14 h-14 rounded-full"
               />
+
+              <AnimatePresence>
+                {coinBurstKey && (
+                  <motion.span
+                    key={coinBurstKey}
+                    aria-hidden="true"
+                    initial={{ scale: 0.9, opacity: 0.9 }}
+                    animate={{ scale: 1.75, opacity: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.65, ease: "easeOut" }}
+                    style={{ borderColor: persona.heroFrom }}
+                    className="pointer-events-none absolute top-0 w-14 h-14 rounded-full border-4"
+                  />
+                )}
+              </AnimatePresence>
+
               <motion.button
                 whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.9 }}
+                whileTap={{ scale: 0.88 }}
                 type="button"
                 onClick={handleCatatPress}
                 aria-label="Catat Transaksi"
@@ -188,6 +248,9 @@ export default function BottomNav({
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() =>
+                    playCatatSound("tap", { personaId: persona.id, streakDays })
+                  }
                   className="flex flex-col items-center gap-1 group"
                 >
                   <Icon

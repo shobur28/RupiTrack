@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Bell,
@@ -40,6 +41,7 @@ import {
   getRecentTransactions,
   getStreak,
 } from "@/lib/transactions";
+import GamificationHud from "@/components/GamificationHud";
 
 const formatRupiah = (amount: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -94,6 +96,8 @@ interface TransactionItem {
   note: string | null;
   merchant: string | null;
   transaction_date: string;
+  created_at?: string | null;
+  source?: string | null;
   wallet_id?: string | null;
   categories: { name: string } | null;
 }
@@ -127,6 +131,7 @@ const cardVariants = {
 };
 
 export default function BerandaPage() {
+  const router = useRouter();
   const { persona } = usePersona();
 
   const [hideBalance, setHideBalance] = useState(false);
@@ -135,6 +140,12 @@ export default function BerandaPage() {
   const [streakDays, setStreakDays] = useState(0);
   const [loading, setLoading] = useState(true);
   const [triggerCatat, setTriggerCatat] = useState(0);
+
+  // Gamification micro-celebration state
+  const [celebrationKey, setCelebrationKey] = useState<string | number | null>(
+    null
+  );
+  const [celebrationLabel, setCelebrationLabel] = useState<string | null>(null);
 
   // Smart Budget Alert state
   const [budgetLimit, setBudgetLimit] = useState(1000000);
@@ -158,14 +169,27 @@ export default function BerandaPage() {
   const [deletingTx, setDeletingTx] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isVoucherOpen, setIsVoucherOpen] = useState(false);
   const [isStreakOpen, setIsStreakOpen] = useState(false);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(msg);
-    setTimeout(() => setToast(null), 2800);
-  };
+    toastTimerRef.current = setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const triggerCelebration = useCallback((label: string) => {
+    setCelebrationLabel(label);
+    setCelebrationKey(Date.now());
+  }, []);
 
   useEffect(() => {
     const savedBudget = localStorage.getItem("rupitrack_monthly_budget");
@@ -232,14 +256,6 @@ export default function BerandaPage() {
     return matchType && matchQuery;
   });
 
-  const weekStatus = [
-    { day: "Km", done: streakDays >= 4 },
-    { day: "Jm", done: streakDays >= 3 },
-    { day: "Sb", done: streakDays >= 2 },
-    { day: "Mg", done: streakDays >= 1 },
-    { day: "Sn", done: false },
-  ];
-
   const handleMascotTap = () => {
     const tip = persona.tips[Math.floor(Math.random() * persona.tips.length)];
     showToast(`${persona.mascotLabel}: "${tip}"`);
@@ -275,7 +291,6 @@ export default function BerandaPage() {
         .eq("id", selectedTx.id);
       if (error) throw new Error(error.message);
 
-      // Koreksi saldo dompet
       const targetWallet =
         wallets.find((w) => w.id === selectedTx.wallet_id) || wallets[0];
       if (targetWallet && selectedTx.type !== "transfer") {
@@ -295,6 +310,7 @@ export default function BerandaPage() {
       setSelectedTx(null);
       setIsEditingTx(false);
       showToast("Transaksi berhasil diperbarui!");
+      triggerCelebration("Transaksi diupdate & saldo sinkron.");
       await loadData();
     } catch (err: unknown) {
       showToast(
@@ -357,7 +373,7 @@ export default function BerandaPage() {
       initial="hidden"
       animate="show"
       style={{ backgroundColor: persona.bg }}
-      className="min-h-screen px-4 pt-6 pb-28 text-[#1E293B] transition-colors duration-300"
+      className="min-h-screen overflow-x-hidden px-4 pt-6 pb-28 text-[#1E293B] transition-colors duration-300"
     >
       <AnimatePresence>
         {toast && (
@@ -448,7 +464,10 @@ export default function BerandaPage() {
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
           >
-            <Sparkles className="w-3.5 h-3.5" style={{ color: persona.accent }} />
+            <Sparkles
+              className="w-3.5 h-3.5"
+              style={{ color: persona.accent }}
+            />
             <span>Hemat voucher {formatRupiah(voucherSaved)} bulan ini</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </motion.button>
@@ -553,6 +572,38 @@ export default function BerandaPage() {
         </div>
       </motion.section>
 
+      {/* Merged Gamification HUD (Companion Mood, Streak + 5-Day Log, Boss Bar, Quests & Celebration) */}
+      <motion.div variants={cardVariants} className="mb-4">
+        <GamificationHud
+          personaId={persona.id}
+          personaName={persona.name}
+          mascotEmoji={persona.mascotEmoji}
+          heroFrom={persona.heroFrom}
+          heroTo={persona.heroTo}
+          accentColor={persona.accent}
+          accentSoft={persona.accentSoft}
+          transactions={transactions}
+          monthlyBudget={budgetLimit}
+          initialStreakDays={streakDays}
+          celebrationKey={celebrationKey}
+          celebrationLabel={celebrationLabel}
+          onOpenStreakDetail={() => setIsStreakOpen(true)}
+          onQuestAction={(action) => {
+            if (action === "wallet") {
+              router.push("/dompet");
+              return;
+            }
+            if (action === "receipt") {
+              setTriggerCatat((n) => n + 1);
+              return;
+            }
+            setSearchQuery("");
+            setFilterType("expense");
+            setIsSeeAllOpen(true);
+          }}
+        />
+      </motion.div>
+
       {/* Card Smart Budget Alert & Pengeluaran */}
       <motion.div variants={cardVariants}>
         <button
@@ -632,65 +683,6 @@ export default function BerandaPage() {
           )}
         </button>
       </motion.div>
-
-      {/* Card Gamifikasi Streak */}
-      <motion.button
-        variants={cardVariants}
-        whileTap={{ scale: 0.98 }}
-        type="button"
-        onClick={() => setIsStreakOpen(true)}
-        style={{
-          background: `linear-gradient(90deg, ${persona.heroFrom}, ${persona.heroVia}, ${persona.heroTo})`,
-        }}
-        className="w-full text-left rounded-3xl p-4 text-white shadow-md mb-4 flex items-center gap-3.5"
-      >
-        <motion.div
-          animate={{ rotate: [-6, 6, -6], scale: [1, 1.08, 1] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-          className="w-14 h-14 rounded-2xl bg-white/25 backdrop-blur-sm flex items-center justify-center text-3xl shrink-0"
-        >
-          🔥
-        </motion.div>
-        <div className="flex-1 min-w-0">
-          <h2 className="text-base font-extrabold leading-snug">
-            {streakDays > 0
-              ? `${streakDays} Hari - Mantap!`
-              : "Mulai Streak Hari Ini!"}
-          </h2>
-          <p className="text-xs text-white/90 mb-2.5">
-            {streakDays > 0
-              ? persona.streakDoneText
-              : "Yuk catat 1 transaksi pertamamu."}
-          </p>
-          <div className="flex items-center justify-between pr-2">
-            {weekStatus.map((item, idx) => (
-              <div key={item.day} className="flex flex-col items-center gap-1">
-                <span className="text-[11px] font-bold text-white/90">
-                  {item.day}
-                </span>
-                {item.done ? (
-                  <motion.span
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 400,
-                      damping: 18,
-                      delay: 0.25 + idx * 0.08,
-                    }}
-                    style={{ color: persona.accent }}
-                    className="w-5 h-5 rounded-full bg-white flex items-center justify-center shadow-sm"
-                  >
-                    <Check className="w-3 h-3 stroke-[3]" />
-                  </motion.span>
-                ) : (
-                  <span className="w-2 h-2 rounded-full bg-white/50 my-1.5" />
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </motion.button>
 
       {/* Card Transaksi Terakhir (maks 5) */}
       <motion.section
@@ -1293,7 +1285,11 @@ export default function BerandaPage() {
 
       <BottomNav
         openCatatSignal={triggerCatat}
-        onTransactionSaved={() => loadData()}
+        streakDays={streakDays}
+        onTransactionSaved={() => {
+          triggerCelebration("Transaksi baru tersimpan! Cek pace & quest.");
+          loadData();
+        }}
       />
     </motion.main>
   );
