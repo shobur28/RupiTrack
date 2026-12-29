@@ -1,0 +1,278 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { useRouter, usePathname } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import { Lock, LogIn, Delete, ShieldCheck, AlertCircle } from "lucide-react";
+import { usePersona } from "@/components/PersonaProvider";
+import {
+  isPinConfigured,
+  verifyAppPin,
+  setAppLocked,
+  getLockoutRemainingSeconds,
+  recordFailedPinAttempt,
+  resetPinAttempts,
+} from "@/lib/appLock";
+
+interface AppLockScreenProps {
+  locked: boolean;
+  onUnlocked: () => void;
+  loginPath?: string;
+}
+
+const PIN_LENGTH = 6;
+const KEYPAD_ROWS = [
+  ["1", "2", "3"],
+  ["4", "5", "6"],
+  ["7", "8", "9"],
+  ["login", "0", "backspace"],
+] as const;
+
+export default function AppLockScreen({
+  locked,
+  onUnlocked,
+  loginPath = "/login",
+}: AppLockScreenProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { persona } = usePersona();
+
+  const [pinEnabled, setPinEnabled] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shakeKey, setShakeKey] = useState(0);
+  const [verifying, setVerifying] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  useEffect(() => {
+    if (!locked) return;
+    setPinEnabled(isPinConfigured());
+    setPinInput("");
+    setErrorMsg(null);
+    setCooldownSec(getLockoutRemainingSeconds(Date.now()));
+  }, [locked]);
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      const remaining = getLockoutRemainingSeconds(Date.now());
+      setCooldownSec(remaining);
+      if (remaining <= 0) {
+        resetPinAttempts();
+        setErrorMsg(null);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSec]);
+
+  const redirectToLogin = useCallback(() => {
+    setAppLocked(false);
+    onUnlocked();
+    const nextUrl = encodeURIComponent(pathname || "/");
+    router.push(`${loginPath}?next=${nextUrl}`);
+  }, [loginPath, onUnlocked, pathname, router]);
+
+  const submitPin = useCallback(
+    async (candidate: string) => {
+      if (verifying || cooldownSec > 0) return;
+      setVerifying(true);
+      try {
+        const ok = await verifyAppPin(candidate);
+        if (ok) {
+          resetPinAttempts();
+          setAppLocked(false);
+          setPinInput("");
+          setErrorMsg(null);
+          onUnlocked();
+        } else {
+          const result = recordFailedPinAttempt(Date.now());
+          setPinInput("");
+          setShakeKey((k) => k + 1);
+          if (result.lockoutSeconds > 0) {
+            setCooldownSec(result.lockoutSeconds);
+            setErrorMsg(
+              `Terlalu banyak percobaan gagal. Coba lagi dalam ${result.lockoutSeconds} detik.`
+            );
+          } else {
+            setErrorMsg(
+              `PIN salah (${result.attempts}/5 percobaan).`
+            );
+          }
+        }
+      } finally {
+        setVerifying(false);
+      }
+    },
+    [cooldownSec, onUnlocked, verifying]
+  );
+
+  const handleDigit = (digit: string) => {
+    if (verifying || cooldownSec > 0) return;
+    if (pinInput.length >= PIN_LENGTH) return;
+    const next = `${pinInput}${digit}`;
+    setPinInput(next);
+    setErrorMsg(null);
+    if (next.length === PIN_LENGTH) {
+      void submitPin(next);
+    }
+  };
+
+  const handleBackspace = () => {
+    if (verifying) return;
+    setPinInput((prev) => prev.slice(0, -1));
+    setErrorMsg(null);
+  };
+
+  return (
+    <AnimatePresence>
+      {locked && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          style={{ backgroundColor: persona.bg }}
+          className="fixed inset-0 z-[100] flex items-center justify-center px-4 py-6 text-[#1E293B]"
+        >
+          <motion.div
+            key={shakeKey}
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              x: shakeKey > 0 ? [0, -10, 10, -7, 7, 0] : 0,
+            }}
+            transition={{ duration: 0.35 }}
+            className="w-full max-w-md bg-white rounded-3xl p-6 shadow-[0_12px_36px_rgba(30,41,59,0.08)] space-y-5"
+          >
+            {/* Header Persona & Status */}
+            <div className="flex flex-col items-center text-center space-y-2.5">
+              <div
+                style={{
+                  background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                }}
+                className="w-16 h-16 rounded-3xl flex items-center justify-center text-3xl shadow-md"
+              >
+                {persona.mascotEmoji}
+              </div>
+              <div
+                style={{
+                  backgroundColor: persona.accentSoft,
+                  color: persona.accentText,
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold"
+              >
+                <Lock className="w-3.5 h-3.5" style={{ color: persona.accent }} />
+                <span>{persona.mascotLabel} • Terkunci Otomatis</span>
+              </div>
+              <h1 className="text-xl font-extrabold tracking-tight">
+                RupiTrack Terkunci
+              </h1>
+              <p className="text-xs text-slate-500 max-w-xs">
+                {pinEnabled
+                  ? "Masukkan 6-digit PIN untuk membuka akses dompet & catatan."
+                  : "PIN belum aktif. Lanjutkan ke halaman login untuk memverifikasi akun."}
+              </p>
+            </div>
+
+            {pinEnabled ? (
+              <>
+                {/* PIN Dots */}
+                <div className="flex items-center justify-center gap-3 py-1">
+                  {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
+                    const filled = idx < pinInput.length;
+                    return (
+                      <span
+                        key={idx}
+                        style={
+                          filled
+                            ? {
+                                backgroundColor: persona.accent,
+                                borderColor: persona.accent,
+                              }
+                            : undefined
+                        }
+                        className={`w-3.5 h-3.5 rounded-full border-2 transition-all ${
+                          filled
+                            ? "scale-110"
+                            : "bg-slate-100 border-slate-300"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {errorMsg && (
+                  <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-rose-600 bg-rose-50 rounded-2xl px-3 py-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                {/* Numeric Keypad */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  {KEYPAD_ROWS.flat().map((key) => {
+                    if (key === "login") {
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={redirectToLogin}
+                          className="h-13 rounded-2xl bg-slate-100 text-slate-700 text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform"
+                        >
+                          <LogIn className="w-4 h-4" />
+                          <span>Login</span>
+                        </button>
+                      );
+                    }
+                    if (key === "backspace") {
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={handleBackspace}
+                          disabled={verifying || pinInput.length === 0}
+                          aria-label="Hapus digit PIN"
+                          className="h-13 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
+                        >
+                          <Delete className="w-5 h-5" />
+                        </button>
+                      );
+                    }
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => handleDigit(key)}
+                        disabled={verifying || cooldownSec > 0}
+                        className="h-13 rounded-2xl bg-[#FFF8EE] hover:bg-amber-50 text-lg font-extrabold text-slate-900 shadow-[0_2px_10px_rgba(30,41,59,0.04)] active:scale-95 transition-transform disabled:opacity-40"
+                      >
+                        {key}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={redirectToLogin}
+                  style={{ backgroundColor: persona.accent }}
+                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Buka Kunci & Lanjut Login</span>
+                </button>
+                <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Aktifkan PIN di menu Profil untuk kunci cepat</span>
+                </div>
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

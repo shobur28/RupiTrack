@@ -25,6 +25,12 @@ import { usePersona } from "@/components/PersonaProvider";
 import { PERSONA_LIST, type PersonaId } from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
 import { getStreak } from "@/lib/transactions";
+import {
+  isPinConfigured,
+  saveAppPin,
+  clearAppPin,
+  setAppLocked,
+} from "@/lib/appLock";
 
 interface ExportTx {
   transaction_date: string;
@@ -88,6 +94,7 @@ export default function ProfilPage() {
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -133,11 +140,10 @@ export default function ProfilPage() {
   useEffect(() => {
     const savedSfx = localStorage.getItem("rupitrack_sfx_enabled");
     const savedNotif = localStorage.getItem("rupitrack_notif_enabled");
-    const savedPin = localStorage.getItem("rupitrack_pin");
 
     if (savedSfx !== null) setSfxEnabled(savedSfx === "true");
     if (savedNotif !== null) setNotifEnabled(savedNotif === "true");
-    setHasPin(Boolean(savedPin));
+    setHasPin(isPinConfigured());
 
     loadProfileData();
   }, [loadProfileData]);
@@ -440,31 +446,43 @@ export default function ProfilPage() {
     showToast(next ? "Pengingat streak aktif!" : "Pengingat streak dimatikan");
   };
 
-  const handleSavePin = (e: React.FormEvent) => {
+  const handleSavePin = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinError("");
-    if (!/^\d{4}$/.test(pinInput)) {
-      setPinError("PIN wajib terdiri dari 4 digit angka.");
+    if (!/^\d{6}$/.test(pinInput)) {
+      setPinError("PIN wajib terdiri dari 6 digit angka.");
       return;
     }
-    localStorage.setItem("rupitrack_pin", pinInput);
-    setHasPin(true);
-    setPinInput("");
-    setIsPinModalOpen(false);
-    if (sfxEnabled) playSoftBeep();
-    showToast("PIN keamanan 4 digit berhasil disimpan!");
+
+    setSavingPin(true);
+    try {
+      await saveAppPin(pinInput);
+      setAppLocked(false);
+      setHasPin(true);
+      setPinInput("");
+      setIsPinModalOpen(false);
+      if (sfxEnabled) playSoftBeep();
+      showToast("PIN keamanan 6 digit aktif & tersinkron!");
+    } catch {
+      setPinError("Gagal menyimpan PIN keamanan.");
+    } finally {
+      setSavingPin(false);
+    }
   };
 
   const handleRemovePin = () => {
-    localStorage.removeItem("rupitrack_pin");
+    clearAppPin();
+    setAppLocked(false);
     setHasPin(false);
     setIsPinModalOpen(false);
-    showToast("PIN keamanan telah dihapus.");
+    showToast("PIN keamanan telah dinonaktifkan.");
   };
 
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
+      clearAppPin();
+      setAppLocked(false);
       const supabase = createClient();
       await supabase.auth.signOut();
       router.push("/login");
@@ -728,7 +746,7 @@ export default function ProfilPage() {
             <div className="text-left">
               <p className="text-sm font-bold">Keamanan & PIN</p>
               <p className="text-[11px] text-slate-400">
-                {hasPin ? "PIN 4 digit aktif" : "Belum diatur"}
+                {hasPin ? "PIN 6 digit aktif" : "Belum diatur"}
               </p>
             </div>
           </div>
@@ -776,17 +794,17 @@ export default function ProfilPage() {
             <form onSubmit={handleSavePin} className="space-y-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-500 mb-1 px-1">
-                  Masukkan 4 Digit PIN
+                  Masukkan 6 Digit PIN
                 </label>
                 <input
                   type="password"
                   inputMode="numeric"
-                  maxLength={4}
+                  maxLength={6}
                   value={pinInput}
                   onChange={(e) =>
                     setPinInput(e.target.value.replace(/[^0-9]/g, ""))
                   }
-                  placeholder="••••"
+                  placeholder="••••••"
                   className="w-full bg-white rounded-2xl px-4 py-3.5 text-center text-2xl font-extrabold tracking-[0.5em] shadow-sm focus:outline-none"
                 />
               </div>
@@ -799,10 +817,15 @@ export default function ProfilPage() {
 
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all"
+                disabled={savingPin}
+                className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
               >
-                <Check className="w-4 h-4 text-[#FFC34D] stroke-[3]" />
-                <span>Simpan PIN</span>
+                {savingPin ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FFC34D]" />
+                ) : (
+                  <Check className="w-4 h-4 text-[#FFC34D] stroke-[3]" />
+                )}
+                <span>{savingPin ? "Menyimpan..." : "Simpan PIN"}</span>
               </button>
 
               {hasPin && (

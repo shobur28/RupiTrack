@@ -32,6 +32,7 @@ import {
   Search,
   Pencil,
   AlertTriangle,
+  Receipt,
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
@@ -40,8 +41,11 @@ import {
   getWallets,
   getRecentTransactions,
   getStreak,
+  saveTransaction,
 } from "@/lib/transactions";
 import GamificationHud from "@/components/GamificationHud";
+import SplitBillSheet from "@/components/SplitBillSheet";
+import { playCatatSound } from "@/lib/catatSound";
 
 const formatRupiah = (amount: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -140,6 +144,7 @@ export default function BerandaPage() {
   const [streakDays, setStreakDays] = useState(0);
   const [loading, setLoading] = useState(true);
   const [triggerCatat, setTriggerCatat] = useState(0);
+  const [isSplitOpen, setIsSplitOpen] = useState(false);
 
   // Gamification micro-celebration state
   const [celebrationKey, setCelebrationKey] = useState<string | number | null>(
@@ -367,6 +372,44 @@ export default function BerandaPage() {
     showToast("Batas budget bulanan diperbarui!");
   };
 
+  const handleRecordSplitShare = async (payload: {
+    title: string;
+    amount: number;
+    merchant?: string;
+  }) => {
+    if (wallets.length === 0) {
+      playCatatSound("error", { personaId: persona.id, streakDays });
+      showToast("Tambahkan minimal 1 dompet dulu di tab Dompet.");
+      return;
+    }
+
+    try {
+      await saveTransaction(
+        {
+          type: "expense",
+          amount: payload.amount,
+          note: payload.title,
+          merchant: payload.merchant,
+          category: "Makanan & Minuman",
+          source: "manual",
+          wallet_id: wallets[0].id,
+        },
+        wallets[0].id
+      );
+      playCatatSound("coin_drop", { personaId: persona.id, streakDays });
+      showToast(`Porsi split bill ${formatRupiah(payload.amount)} tercatat!`);
+      triggerCelebration("Split bill tercatat & saldo tersinkron.");
+      setIsSplitOpen(false);
+      await loadData();
+      router.refresh();
+    } catch (err: unknown) {
+      playCatatSound("error", { personaId: persona.id, streakDays });
+      showToast(
+        err instanceof Error ? err.message : "Gagal mencatat porsi split bill."
+      );
+    }
+  };
+
   return (
     <motion.main
       variants={containerVariants}
@@ -472,22 +515,33 @@ export default function BerandaPage() {
             <ChevronRight className="w-3.5 h-3.5" />
           </motion.button>
 
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-center gap-1.5 flex-wrap pt-1">
             <Link
               href="/dompet"
-              className="inline-flex items-center gap-1.5 bg-white px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
+              className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
             >
               <Wallet className="w-3.5 h-3.5 text-slate-600" />
               <span>Dompet ({wallets.length})</span>
             </Link>
             <Link
               href="/rencana"
-              className="inline-flex items-center gap-1.5 bg-white px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
+              className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
             >
               <BarChart3 className="w-3.5 h-3.5 text-slate-600" />
               <span>Insight</span>
               <ArrowRight className="w-3 h-3 text-slate-500" />
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                playCatatSound("tap", { personaId: persona.id, streakDays });
+                setIsSplitOpen(true);
+              }}
+              className="inline-flex items-center gap-1 bg-white px-3 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
+            >
+              <Receipt className="w-3.5 h-3.5 text-slate-600" />
+              <span>Split Bill</span>
+            </button>
           </div>
         </div>
 
@@ -616,8 +670,8 @@ export default function BerandaPage() {
             budgetPct >= 100
               ? "bg-rose-50 border border-rose-200"
               : budgetPct >= 80
-              ? "bg-amber-50 border border-amber-200"
-              : "bg-white"
+                ? "bg-amber-50 border border-amber-200"
+                : "bg-white"
           }`}
         >
           <div className="flex items-center justify-between">
@@ -636,8 +690,8 @@ export default function BerandaPage() {
                   budgetPct >= 100
                     ? "border-rose-200 border-t-rose-500 text-rose-600"
                     : budgetPct >= 80
-                    ? "border-amber-200 border-t-amber-500 text-amber-600"
-                    : ""
+                      ? "border-amber-200 border-t-amber-500 text-amber-600"
+                      : ""
                 }`}
               >
                 {budgetPct}%
@@ -1282,6 +1336,16 @@ export default function BerandaPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <SplitBillSheet
+        open={isSplitOpen}
+        onClose={() => setIsSplitOpen(false)}
+        personaId={persona.id}
+        accentColor={persona.accent}
+        accentSoft={persona.accentSoft}
+        streakDays={streakDays}
+        onRecordMyShare={handleRecordSplitShare}
+      />
 
       <BottomNav
         openCatatSignal={triggerCatat}
