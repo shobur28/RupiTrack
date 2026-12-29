@@ -1,7 +1,7 @@
 {
-  "name": "RupiTrack — AI Finance Tracker",
+  "name": "RupiTrack – AI Finance Tracker",
   "short_name": "RupiTrack",
-  "description": "Catat keuangan harian pakai suara, scan struk AI, dan pantau cashflow dengan mudah.",
+  "description": "Catat keuangan harian pakai suara, scan struk AI, dan pantau cashflow.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFF8EE",
@@ -11,12 +11,14 @@
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
