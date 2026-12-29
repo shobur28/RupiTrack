@@ -1,0 +1,1 @@
+mkdir -p tests/fixtures && node -e 'require("fs").writeFileSync("tests/fixtures/struk-sample.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"))'

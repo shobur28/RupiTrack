@@ -1,69 +1,1300 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useEffect, useState, useCallback, useRef } from "react";
+import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Bell,
+  Eye,
+  EyeOff,
+  ChevronRight,
+  Wallet,
+  BarChart3,
+  ArrowRight,
+  Mic,
+  PiggyBank,
+  MoreHorizontal,
+  PlusCircle,
+  Utensils,
+  Coffee,
+  ShoppingBag,
+  Car,
+  Tag,
+  Check,
+  Sparkles,
+  Landmark,
+  CreditCard,
+  X,
+  Flame,
+  Trash2,
+  Loader2,
+  Search,
+  Pencil,
+  AlertTriangle,
+} from "lucide-react";
+import BottomNav from "@/components/BottomNav";
+import { usePersona } from "@/components/PersonaProvider";
+import { createClient } from "@/lib/supabase";
+import {
+  getWallets,
+  getRecentTransactions,
+  getStreak,
+} from "@/lib/transactions";
+
+const formatRupiah = (amount: number) =>
+  new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  })
+    .format(amount)
+    .replace("Rp", "Rp ");
+
+function AnimatedRupiah({ value }: { value: number }) {
+  const [display, setDisplay] = useState(0);
+  const prevRef = useRef(0);
+
+  useEffect(() => {
+    const start = prevRef.current;
+    const end = value;
+    const duration = 550;
+    const startTime = performance.now();
+
+    let rafId: number;
+    const step = (now: number) => {
+      const progress = Math.min((now - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(start + (end - start) * eased));
+      if (progress < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        prevRef.current = end;
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [value]);
+
+  return <>{formatRupiah(display)}</>;
+}
+
+interface WalletItem {
+  id: string;
+  name: string;
+  type: string;
+  balance: number;
+}
+
+interface TransactionItem {
+  id: string;
+  type: "income" | "expense" | "transfer";
+  amount: number;
+  voucher_saved: number | null;
+  note: string | null;
+  merchant: string | null;
+  transaction_date: string;
+  wallet_id?: string | null;
+  categories: { name: string } | null;
+}
+
+const getCategoryVisual = (categoryName?: string) => {
+  const name = (categoryName || "").toLowerCase();
+  if (name.includes("makan"))
+    return { icon: Utensils, bg: "bg-orange-50 text-orange-500" };
+  if (name.includes("kopi") || name.includes("minum"))
+    return { icon: Coffee, bg: "bg-amber-50 text-amber-700" };
+  if (name.includes("belanja"))
+    return { icon: ShoppingBag, bg: "bg-purple-50 text-purple-600" };
+  if (name.includes("transport") || name.includes("bensin"))
+    return { icon: Car, bg: "bg-emerald-50 text-emerald-600" };
+  return { icon: Tag, bg: "bg-slate-100 text-slate-600" };
+};
+
+const containerVariants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { staggerChildren: 0.06 } },
+};
+
+const cardVariants = {
+  hidden: { opacity: 0, y: 18, scale: 0.98 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { type: "spring" as const, stiffness: 320, damping: 26 },
+  },
+};
+
+export default function BerandaPage() {
+  const { persona } = usePersona();
+
+  const [hideBalance, setHideBalance] = useState(false);
+  const [wallets, setWallets] = useState<WalletItem[]>([]);
+  const [transactions, setTransactions] = useState<TransactionItem[]>([]);
+  const [streakDays, setStreakDays] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [triggerCatat, setTriggerCatat] = useState(0);
+
+  // Smart Budget Alert state
+  const [budgetLimit, setBudgetLimit] = useState(1000000);
+  const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
+  const [budgetInput, setBudgetInput] = useState("1000000");
+
+  // Search & Filter state (See All)
+  const [isSeeAllOpen, setIsSeeAllOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterType, setFilterType] = useState<"all" | "expense" | "income">(
+    "all"
+  );
+
+  // Edit Transaksi state
+  const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null);
+  const [isEditingTx, setIsEditingTx] = useState(false);
+  const [editAmount, setEditAmount] = useState("");
+  const [editNote, setEditNote] = useState("");
+  const [editType, setEditType] = useState<"income" | "expense">("expense");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingTx, setDeletingTx] = useState(false);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [isVoucherOpen, setIsVoucherOpen] = useState(false);
+  const [isStreakOpen, setIsStreakOpen] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2800);
+  };
+
+  useEffect(() => {
+    const savedBudget = localStorage.getItem("rupitrack_monthly_budget");
+    if (savedBudget && Number(savedBudget) > 0) {
+      setBudgetLimit(Number(savedBudget));
+      setBudgetInput(savedBudget);
+    }
+  }, []);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [walletData, txData, streakData] = await Promise.all([
+        getWallets(),
+        getRecentTransactions(100),
+        getStreak(),
+      ]);
+      const safeWallets: WalletItem[] = Array.isArray(walletData)
+        ? walletData.map((w) => ({
+            id: String(w.id),
+            name: String(w.name),
+            type: String((w as { type?: string }).type || "e-wallet"),
+            balance: Number(w.balance || 0),
+          }))
+        : [];
+      setWallets(safeWallets);
+      setTransactions(txData as TransactionItem[]);
+      setStreakDays(streakData?.current_streak ?? 0);
+    } catch (err) {
+      console.error("Gagal memuat data Beranda:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const totalBalance = wallets.reduce((acc, w) => acc + Number(w.balance), 0);
+  const voucherTxs = transactions.filter(
+    (t) => Number(t.voucher_saved ?? 0) > 0
+  );
+  const voucherSaved = voucherTxs.reduce(
+    (acc, t) => acc + Number(t.voucher_saved ?? 0),
+    0
+  );
+  const monthlyExpense = transactions
+    .filter((t) => t.type === "expense")
+    .reduce((acc, t) => acc + Number(t.amount), 0);
+
+  const budgetPct =
+    budgetLimit > 0 ? Math.round((monthlyExpense / budgetLimit) * 100) : 0;
+
+  const latestFiveTx = transactions.slice(0, 5);
+
+  const filteredTx = transactions.filter((t) => {
+    const matchType = filterType === "all" || t.type === filterType;
+    const q = searchQuery.trim().toLowerCase();
+    const matchQuery =
+      !q ||
+      (t.note || "").toLowerCase().includes(q) ||
+      (t.merchant || "").toLowerCase().includes(q) ||
+      (t.categories?.name || "").toLowerCase().includes(q);
+    return matchType && matchQuery;
+  });
+
+  const weekStatus = [
+    { day: "Km", done: streakDays >= 4 },
+    { day: "Jm", done: streakDays >= 3 },
+    { day: "Sb", done: streakDays >= 2 },
+    { day: "Mg", done: streakDays >= 1 },
+    { day: "Sn", done: false },
+  ];
+
+  const handleMascotTap = () => {
+    const tip = persona.tips[Math.floor(Math.random() * persona.tips.length)];
+    showToast(`${persona.mascotLabel}: "${tip}"`);
+  };
+
+  const openTxDetail = (tx: TransactionItem) => {
+    setSelectedTx(tx);
+    setIsEditingTx(false);
+    setEditAmount(String(tx.amount));
+    setEditNote(tx.note || tx.merchant || "");
+    setEditType(tx.type === "income" ? "income" : "expense");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTx) return;
+    const nextAmount = Number(editAmount);
+    if (!nextAmount || nextAmount <= 0) {
+      showToast("Nominal harus lebih dari 0.");
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("transactions")
+        .update({
+          amount: nextAmount,
+          note: editNote.trim() || null,
+          type: editType,
+        })
+        .eq("id", selectedTx.id);
+      if (error) throw new Error(error.message);
+
+      // Koreksi saldo dompet
+      const targetWallet =
+        wallets.find((w) => w.id === selectedTx.wallet_id) || wallets[0];
+      if (targetWallet && selectedTx.type !== "transfer") {
+        const oldEffect =
+          selectedTx.type === "income"
+            ? Number(selectedTx.amount)
+            : -Number(selectedTx.amount);
+        const newEffect = editType === "income" ? nextAmount : -nextAmount;
+        const delta = newEffect - oldEffect;
+
+        await supabase
+          .from("wallets")
+          .update({ balance: Number(targetWallet.balance) + delta })
+          .eq("id", targetWallet.id);
+      }
+
+      setSelectedTx(null);
+      setIsEditingTx(false);
+      showToast("Transaksi berhasil diperbarui!");
+      await loadData();
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal memperbarui transaksi."
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteTx = async (tx: TransactionItem) => {
+    setDeletingTx(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("transactions")
+        .delete()
+        .eq("id", tx.id);
+      if (error) throw new Error(error.message);
+
+      const targetWallet =
+        wallets.find((w) => w.id === tx.wallet_id) || wallets[0];
+      if (targetWallet && tx.type !== "transfer") {
+        const refund =
+          tx.type === "income" ? -Number(tx.amount) : Number(tx.amount);
+        await supabase
+          .from("wallets")
+          .update({ balance: Number(targetWallet.balance) + refund })
+          .eq("id", targetWallet.id);
+      }
+
+      setSelectedTx(null);
+      showToast("Transaksi dihapus & saldo disesuaikan.");
+      await loadData();
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal menghapus transaksi."
+      );
+    } finally {
+      setDeletingTx(false);
+    }
+  };
+
+  const handleSaveBudget = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Number(budgetInput);
+    if (!val || val <= 0) {
+      showToast("Masukkan batas budget yang valid.");
+      return;
+    }
+    setBudgetLimit(val);
+    localStorage.setItem("rupitrack_monthly_budget", String(val));
+    setIsBudgetModalOpen(false);
+    showToast("Batas budget bulanan diperbarui!");
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <motion.main
+      variants={containerVariants}
+      initial="hidden"
+      animate="show"
+      style={{ backgroundColor: persona.bg }}
+      className="min-h-screen px-4 pt-6 pb-28 text-[#1E293B] transition-colors duration-300"
+    >
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -24, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16, scale: 0.95 }}
+            transition={{ type: "spring", stiffness: 380, damping: 26 }}
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] bg-[#1E293B] text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg flex items-center gap-2 text-center"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#FFC34D] shrink-0" />
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Header Sapaan */}
+      <motion.header
+        variants={cardVariants}
+        className="flex items-center justify-between mb-5"
+      >
+        <Link href="/profil" className="flex items-center gap-3">
+          <div
+            style={{ backgroundColor: persona.accentSoft }}
+            className="w-10 h-10 rounded-full flex items-center justify-center text-lg shadow-sm"
+          >
+            {persona.mascotEmoji}
+          </div>
+          <h1 className="text-lg font-bold tracking-tight">
+            {persona.greetingPrefix}, Shobur!
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+        </Link>
+        <motion.button
+          whileTap={{ scale: 0.9 }}
+          type="button"
+          onClick={() => setIsNotifOpen(true)}
+          aria-label="Notifikasi"
+          className="relative w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-[0_4px_20px_rgba(30,41,59,0.04)]"
+        >
+          <Bell className="w-5 h-5 text-slate-600" />
+          {streakDays > 0 && (
+            <span
+              style={{ backgroundColor: persona.accent }}
+              className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+          )}
+        </motion.button>
+      </motion.header>
+
+      {/* Hero Saldo + Maskot */}
+      <motion.section
+        variants={cardVariants}
+        className="flex items-center justify-between mb-5"
+      >
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="text-3xl font-extrabold tracking-tight tabular-nums">
+              {loading ? (
+                "Rp ..."
+              ) : hideBalance ? (
+                "Rp •••••••"
+              ) : (
+                <AnimatedRupiah value={totalBalance} />
+              )}
+            </span>
+            <motion.button
+              whileTap={{ scale: 0.85 }}
+              type="button"
+              onClick={() => setHideBalance((prev) => !prev)}
+              aria-label="Sembunyikan atau tampilkan saldo"
+              className="text-slate-500 hover:text-slate-800 transition-colors"
+            >
+              {hideBalance ? (
+                <EyeOff className="w-5 h-5" />
+              ) : (
+                <Eye className="w-5 h-5" />
+              )}
+            </motion.button>
+          </div>
+
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={() => setIsVoucherOpen(true)}
+            style={{
+              backgroundColor: persona.accentSoft,
+              color: persona.accentText,
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
           >
-            Documentation
-          </a>
+            <Sparkles className="w-3.5 h-3.5" style={{ color: persona.accent }} />
+            <span>Hemat voucher {formatRupiah(voucherSaved)} bulan ini</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </motion.button>
+
+          <div className="flex items-center gap-2 pt-1">
+            <Link
+              href="/dompet"
+              className="inline-flex items-center gap-1.5 bg-white px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
+            >
+              <Wallet className="w-3.5 h-3.5 text-slate-600" />
+              <span>Dompet ({wallets.length})</span>
+            </Link>
+            <Link
+              href="/rencana"
+              className="inline-flex items-center gap-1.5 bg-white px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-slate-600" />
+              <span>Insight</span>
+              <ArrowRight className="w-3 h-3 text-slate-500" />
+            </Link>
+          </div>
         </div>
-      </main>
-    </div>
+
+        <motion.button
+          type="button"
+          onClick={handleMascotTap}
+          aria-label={`Tips dari ${persona.mascotLabel}`}
+          animate={{ y: [0, -6, 0], rotate: [-3, 2, -3] }}
+          transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
+          whileHover={{ scale: 1.06 }}
+          whileTap={{ scale: 0.88, rotate: 6 }}
+          style={{
+            background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+          }}
+          className="w-24 h-24 rounded-3xl flex flex-col items-center justify-center shadow-lg shrink-0 cursor-pointer"
+        >
+          <span className="text-4xl select-none">{persona.mascotEmoji}</span>
+          <span className="text-[10px] font-extrabold text-white/95 tracking-wide mt-0.5">
+            {persona.mascotLabel}
+          </span>
+        </motion.button>
+      </motion.section>
+
+      {/* Grid 4 Aksi Cepat */}
+      <motion.section
+        variants={cardVariants}
+        className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4"
+      >
+        <div className="grid grid-cols-4 gap-2">
+          <Link
+            href="/dompet"
+            className="flex flex-col items-center gap-2 active:scale-90 transition-transform"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-[#2ECC71] text-white flex items-center justify-center shadow-sm">
+              <PlusCircle className="w-6 h-6" />
+            </div>
+            <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
+              Isi Saldo
+            </span>
+          </Link>
+
+          <motion.button
+            whileTap={{ scale: 0.88 }}
+            type="button"
+            onClick={() => setTriggerCatat((n) => n + 1)}
+            className="flex flex-col items-center gap-2"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-[#8E6CEF] text-white flex items-center justify-center shadow-sm">
+              <Mic className="w-6 h-6" />
+            </div>
+            <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
+              Catat Suara
+            </span>
+          </motion.button>
+
+          <Link
+            href="/rencana"
+            className="flex flex-col items-center gap-2 active:scale-90 transition-transform"
+          >
+            <div
+              style={{ backgroundColor: persona.accent }}
+              className="w-12 h-12 rounded-2xl text-white flex items-center justify-center shadow-sm"
+            >
+              <PiggyBank className="w-6 h-6" />
+            </div>
+            <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
+              Nabung
+            </span>
+          </Link>
+
+          <Link
+            href="/profil"
+            className="flex flex-col items-center gap-2 active:scale-90 transition-transform"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-[#FFC34D] text-white flex items-center justify-center shadow-sm">
+              <MoreHorizontal className="w-6 h-6" />
+            </div>
+            <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
+              Lainnya
+            </span>
+          </Link>
+        </div>
+      </motion.section>
+
+      {/* Card Smart Budget Alert & Pengeluaran */}
+      <motion.div variants={cardVariants}>
+        <button
+          type="button"
+          onClick={() => {
+            setBudgetInput(String(budgetLimit));
+            setIsBudgetModalOpen(true);
+          }}
+          className={`w-full text-left rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4 active:scale-[0.98] transition-all ${
+            budgetPct >= 100
+              ? "bg-rose-50 border border-rose-200"
+              : budgetPct >= 80
+              ? "bg-amber-50 border border-amber-200"
+              : "bg-white"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div
+                style={
+                  budgetPct < 80
+                    ? {
+                        borderColor: persona.accentSoft,
+                        borderTopColor: persona.accent,
+                        color: persona.accent,
+                      }
+                    : undefined
+                }
+                className={`w-11 h-11 rounded-full border-4 flex items-center justify-center text-xs font-extrabold ${
+                  budgetPct >= 100
+                    ? "border-rose-200 border-t-rose-500 text-rose-600"
+                    : budgetPct >= 80
+                    ? "border-amber-200 border-t-amber-500 text-amber-600"
+                    : ""
+                }`}
+              >
+                {budgetPct}%
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500">
+                  Pengeluaran tercatat:
+                </p>
+                <p className="text-lg font-extrabold tabular-nums">
+                  {hideBalance ? (
+                    "Rp ••••••"
+                  ) : (
+                    <AnimatedRupiah value={monthlyExpense} />
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Landmark className="w-4 h-4" />
+              </div>
+              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <CreditCard className="w-4 h-4" />
+              </div>
+            </div>
+          </div>
+
+          {budgetPct >= 80 && (
+            <div
+              className={`mt-3 pt-2.5 border-t flex items-center gap-2 text-[11px] font-bold ${
+                budgetPct >= 100
+                  ? "border-rose-200 text-rose-600"
+                  : "border-amber-200 text-amber-700"
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {budgetPct >= 100
+                  ? `Pengeluaran sudah melewati budget ${formatRupiah(budgetLimit)}!`
+                  : `Sudah ${budgetPct}% dari budget ${formatRupiah(budgetLimit)}. Yuk rem dikit!`}
+              </span>
+            </div>
+          )}
+        </button>
+      </motion.div>
+
+      {/* Card Gamifikasi Streak */}
+      <motion.button
+        variants={cardVariants}
+        whileTap={{ scale: 0.98 }}
+        type="button"
+        onClick={() => setIsStreakOpen(true)}
+        style={{
+          background: `linear-gradient(90deg, ${persona.heroFrom}, ${persona.heroVia}, ${persona.heroTo})`,
+        }}
+        className="w-full text-left rounded-3xl p-4 text-white shadow-md mb-4 flex items-center gap-3.5"
+      >
+        <motion.div
+          animate={{ rotate: [-6, 6, -6], scale: [1, 1.08, 1] }}
+          transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+          className="w-14 h-14 rounded-2xl bg-white/25 backdrop-blur-sm flex items-center justify-center text-3xl shrink-0"
+        >
+          🔥
+        </motion.div>
+        <div className="flex-1 min-w-0">
+          <h2 className="text-base font-extrabold leading-snug">
+            {streakDays > 0
+              ? `${streakDays} Hari - Mantap!`
+              : "Mulai Streak Hari Ini!"}
+          </h2>
+          <p className="text-xs text-white/90 mb-2.5">
+            {streakDays > 0
+              ? persona.streakDoneText
+              : "Yuk catat 1 transaksi pertamamu."}
+          </p>
+          <div className="flex items-center justify-between pr-2">
+            {weekStatus.map((item, idx) => (
+              <div key={item.day} className="flex flex-col items-center gap-1">
+                <span className="text-[11px] font-bold text-white/90">
+                  {item.day}
+                </span>
+                {item.done ? (
+                  <motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 400,
+                      damping: 18,
+                      delay: 0.25 + idx * 0.08,
+                    }}
+                    style={{ color: persona.accent }}
+                    className="w-5 h-5 rounded-full bg-white flex items-center justify-center shadow-sm"
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </motion.span>
+                ) : (
+                  <span className="w-2 h-2 rounded-full bg-white/50 my-1.5" />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </motion.button>
+
+      {/* Card Transaksi Terakhir (maks 5) */}
+      <motion.section
+        variants={cardVariants}
+        className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)]"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-extrabold">Transaksi Terakhir</h3>
+          {transactions.length > 5 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setFilterType("all");
+                setIsSeeAllOpen(true);
+              }}
+              style={{ color: persona.accent }}
+              className="inline-flex items-center gap-1 text-xs font-bold active:opacity-70 transition-opacity"
+            >
+              <span>See All ({transactions.length})</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <span className="text-xs font-semibold text-slate-400">
+              {transactions.length} catatan
+            </span>
+          )}
+        </div>
+
+        {loading ? (
+          <p className="text-xs text-slate-400 py-4 text-center">
+            Memuat transaksi...
+          </p>
+        ) : latestFiveTx.length === 0 ? (
+          <p className="text-xs text-slate-400 py-4 text-center">
+            Belum ada transaksi. Tekan tombol <b>Catat</b> di bawah untuk mulai!
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {latestFiveTx.map((trx) => {
+              const visual = getCategoryVisual(trx.categories?.name);
+              const Icon = visual.icon;
+              const isIncome = trx.type === "income";
+              return (
+                <button
+                  key={trx.id}
+                  type="button"
+                  onClick={() => openTxDetail(trx)}
+                  className="w-full flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-left active:opacity-70 transition-opacity"
+                >
+                  <div className="flex items-center gap-3 min-w-0 pr-3">
+                    <div
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${visual.bg}`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-800 leading-tight truncate">
+                        {trx.note || trx.merchant || "Transaksi"}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {trx.categories?.name || "Umum"}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-sm font-extrabold tabular-nums shrink-0 ${
+                      isIncome ? "text-[#16A34A]" : "text-slate-800"
+                    }`}
+                  >
+                    {isIncome ? "+ " : "- "}
+                    {formatRupiah(Math.abs(Number(trx.amount)))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </motion.section>
+
+      {/* Modal See All + Search & Filter */}
+      <AnimatePresence>
+        {isSeeAllOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md max-h-[88vh] flex flex-col rounded-t-3xl p-5 pb-8 shadow-2xl"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 shrink-0" />
+              <div className="flex items-center justify-between mb-3 shrink-0">
+                <div>
+                  <h2 className="text-base font-extrabold">Semua Transaksi</h2>
+                  <p className="text-[11px] text-slate-500">
+                    {filteredTx.length} dari {transactions.length} catatan
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSeeAllOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Search Input */}
+              <div className="relative mb-2.5 shrink-0">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari catatan, merchant, atau kategori..."
+                  className="w-full bg-white rounded-2xl pl-10 pr-4 py-2.5 text-xs font-medium shadow-sm focus:outline-none"
+                />
+              </div>
+
+              {/* Filter Chips */}
+              <div className="flex gap-1.5 mb-3 shrink-0">
+                {(
+                  [
+                    { id: "all", label: "Semua" },
+                    { id: "expense", label: "Pengeluaran" },
+                    { id: "income", label: "Pemasukan" },
+                  ] as const
+                ).map((chip) => {
+                  const active = filterType === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setFilterType(chip.id)}
+                      style={
+                        active
+                          ? { backgroundColor: persona.accent, color: "#fff" }
+                          : undefined
+                      }
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all ${
+                        active ? "shadow-sm" : "bg-white text-slate-500"
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="bg-white rounded-3xl p-4 shadow-sm overflow-y-auto divide-y divide-slate-100">
+                {filteredTx.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-6">
+                    Tidak ada transaksi yang cocok.
+                  </p>
+                ) : (
+                  filteredTx.map((trx) => {
+                    const visual = getCategoryVisual(trx.categories?.name);
+                    const Icon = visual.icon;
+                    const isIncome = trx.type === "income";
+                    return (
+                      <button
+                        key={trx.id}
+                        type="button"
+                        onClick={() => {
+                          setIsSeeAllOpen(false);
+                          openTxDetail(trx);
+                        }}
+                        className="w-full flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-left active:opacity-70 transition-opacity"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 pr-3">
+                          <div
+                            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${visual.bg}`}
+                          >
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-800 leading-tight truncate">
+                              {trx.note || trx.merchant || "Transaksi"}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {trx.categories?.name || "Umum"} •{" "}
+                              {trx.transaction_date?.slice(0, 10) || "-"}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-sm font-extrabold tabular-nums shrink-0 ${
+                            isIncome ? "text-[#16A34A]" : "text-slate-800"
+                          }`}
+                        >
+                          {isIncome ? "+ " : "- "}
+                          {formatRupiah(Math.abs(Number(trx.amount)))}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Detail & Edit Transaksi */}
+      <AnimatePresence>
+        {selectedTx && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-extrabold">
+                  {isEditingTx ? "Edit Transaksi" : "Detail Transaksi"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTx(null);
+                    setIsEditingTx(false);
+                  }}
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {isEditingTx ? (
+                <form onSubmit={handleSaveEdit} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-1.5 bg-white p-1 rounded-2xl shadow-sm">
+                    <button
+                      type="button"
+                      onClick={() => setEditType("expense")}
+                      className={`py-2 rounded-xl text-xs font-bold ${
+                        editType === "expense"
+                          ? "bg-[#1E293B] text-white"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      Pengeluaran
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditType("income")}
+                      className={`py-2 rounded-xl text-xs font-bold ${
+                        editType === "income"
+                          ? "bg-emerald-600 text-white"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      Pemasukan
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1 px-1">
+                      Nominal (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={editAmount}
+                      onChange={(e) => setEditAmount(e.target.value)}
+                      className="w-full bg-white rounded-2xl px-4 py-3 text-lg font-extrabold shadow-sm focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1 px-1">
+                      Catatan
+                    </label>
+                    <input
+                      type="text"
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                      className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingTx(false)}
+                      className="flex-1 py-3 rounded-full bg-white text-slate-600 text-sm font-bold shadow-sm"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingEdit}
+                      className="flex-1 py-3 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {savingEdit ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Check className="w-4 h-4 text-[#FFC34D] stroke-[3]" />
+                      )}
+                      <span>Simpan</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="bg-white rounded-3xl p-4 shadow-sm space-y-3 mb-4">
+                    <div className="border-b border-slate-100 pb-3">
+                      <p className="text-[11px] font-bold text-slate-400 uppercase">
+                        Nominal
+                      </p>
+                      <p className="text-2xl font-extrabold tabular-nums">
+                        {formatRupiah(Number(selectedTx.amount))}
+                      </p>
+                    </div>
+                    <div className="flex justify-between text-xs gap-4">
+                      <span className="text-slate-400">Catatan</span>
+                      <span className="font-bold text-right">
+                        {selectedTx.note || selectedTx.merchant || "-"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-400">Kategori</span>
+                      <span className="font-bold">
+                        {selectedTx.categories?.name || "Umum"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-400">Tanggal</span>
+                      <span className="font-bold">
+                        {selectedTx.transaction_date?.slice(0, 10) || "-"}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingTx(true)}
+                      className="py-3.5 rounded-full bg-white text-[#1E293B] text-sm font-extrabold shadow-sm flex items-center justify-center gap-2"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingTx}
+                      onClick={() => handleDeleteTx(selectedTx)}
+                      className="py-3.5 rounded-full bg-rose-50 text-rose-600 text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {deletingTx ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Atur Budget Bulanan */}
+      <AnimatePresence>
+        {isBudgetModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-extrabold">
+                  Atur Batas Budget Bulanan
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsBudgetModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSaveBudget} className="space-y-3">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={budgetInput}
+                  onChange={(e) => setBudgetInput(e.target.value)}
+                  className="w-full bg-white rounded-2xl px-4 py-3.5 text-xl font-extrabold shadow-sm focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-500 px-1">
+                  Peringatan otomatis muncul di Beranda saat pengeluaran
+                  mencapai <b>80%</b> dan <b>100%</b>.
+                </p>
+                <button
+                  type="submit"
+                  className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold"
+                >
+                  Simpan Budget
+                </button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Notifikasi */}
+      <AnimatePresence>
+        {isNotifOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-extrabold">
+                  Notifikasi {persona.mascotLabel}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsNotifOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-2.5">
+                <div className="bg-white rounded-2xl p-3.5 shadow-sm flex items-start gap-3">
+                  <Flame className="w-5 h-5 text-[#FF7E36] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-extrabold">
+                      Streak {streakDays} Hari Aktif!
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {persona.streakDoneText}
+                    </p>
+                  </div>
+                </div>
+                <div className="bg-white rounded-2xl p-3.5 shadow-sm flex items-start gap-3">
+                  <Sparkles
+                    className="w-5 h-5 shrink-0 mt-0.5"
+                    style={{ color: persona.accent }}
+                  />
+                  <div>
+                    <p className="text-xs font-extrabold">
+                      Budget Terpakai {budgetPct}%
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {formatRupiah(monthlyExpense)} dari{" "}
+                      {formatRupiah(budgetLimit)}.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Hemat Voucher */}
+      <AnimatePresence>
+        {isVoucherOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-extrabold">
+                  Rincian Hemat Voucher
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsVoucherOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {voucherTxs.length === 0 ? (
+                <div className="bg-white rounded-2xl p-5 text-center shadow-sm">
+                  <p className="text-xs text-slate-500">
+                    Belum ada penghematan voucher bulan ini. Gunakan fitur{" "}
+                    <b>Scan Struk AI</b> agar diskon/voucher otomatis terhitung!
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {voucherTxs.map((t) => (
+                    <div
+                      key={t.id}
+                      className="bg-white rounded-2xl p-3.5 shadow-sm flex items-center justify-between"
+                    >
+                      <p className="text-xs font-bold truncate pr-2">
+                        {t.note || t.merchant || "Transaksi"}
+                      </p>
+                      <span className="text-xs font-extrabold text-[#16A34A] shrink-0">
+                        +{formatRupiah(Number(t.voucher_saved ?? 0))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Info Streak */}
+      <AnimatePresence>
+        {isStreakOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl text-center"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <motion.div
+                animate={{ scale: [1, 1.12, 1], rotate: [-5, 5, -5] }}
+                transition={{ duration: 1.6, repeat: Infinity }}
+                style={{
+                  background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                }}
+                className="w-16 h-16 rounded-3xl flex items-center justify-center text-3xl mx-auto mb-3 shadow-md"
+              >
+                🔥
+              </motion.div>
+              <h2 className="text-xl font-extrabold">
+                {streakDays} Hari Streak!
+              </h2>
+              <p className="text-xs text-slate-500 mt-1 mb-5">
+                {persona.streakDoneText}
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsStreakOpen(false)}
+                className="w-full py-3 rounded-full bg-[#1E293B] text-white text-sm font-extrabold"
+              >
+                Oke, Lanjut!
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <BottomNav
+        openCatatSignal={triggerCatat}
+        onTransactionSaved={() => loadData()}
+      />
+    </motion.main>
   );
 }
