@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { PersonaProvider } from "@/components/PersonaProvider";
 import PwaRegister from "@/components/PwaRegister";
+import AppLockGate from "@/components/AppLockGate";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -45,9 +46,11 @@ export default function RootLayout({
       <body className="font-sans antialiased bg-slate-100 text-[#1E293B]">
         <PwaRegister />
         <PersonaProvider>
-          <div className="mx-auto max-w-md min-h-screen shadow-xl bg-[#FFF8EE]">
-            {children}
-          </div>
+          <AppLockGate>
+            <div className="mx-auto max-w-md min-h-screen shadow-xl bg-[#FFF8EE]">
+              {children}
+            </div>
+          </AppLockGate>
         </PersonaProvider>
       </body>
     </html>

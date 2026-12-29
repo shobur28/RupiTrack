@@ -19,6 +19,9 @@ import imageCompression from "browser-image-compression";
 import { getWallets } from "@/lib/transactions";
 import { usePersona } from "@/components/PersonaProvider";
 import CategoryPicker, { DEFAULT_CATEGORIES } from "@/components/CategoryPicker";
+import CatatSoundToggle from "@/components/CatatSoundToggle";
+import ReceiptScanPicker from "@/components/ReceiptScanPicker";
+import { playCatatSound } from "@/lib/catatSound";
 
 interface CatatSheetProps {
   open: boolean;
@@ -89,6 +92,7 @@ const getDefaultCategoryForType = (type: "income" | "expense" | "transfer") => {
 
 export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) {
   const { persona } = usePersona();
+  const personaId = persona?.id || "warm";
   const accent = persona?.accent || "#FF9F43";
   const accentSoft = persona?.accentSoft || "#FFF1D6";
 
@@ -100,12 +104,23 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
   const [result, setResult] = useState<ParsedTransaction | null>(null);
   const [error, setError] = useState("");
 
+  // Receipt preview state (Kamera & Galeri)
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(
+    null
+  );
+
   // Multi-Dompet state
   const [wallets, setWallets] = useState<WalletOption[]>([]);
   const [selectedWalletId, setSelectedWalletId] = useState<string>("");
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+
+  const clearReceiptPreview = useCallback(() => {
+    setReceiptPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
 
   const stopSpeech = useCallback(() => {
     try {
@@ -143,12 +158,14 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
   useEffect(() => {
     return () => {
       stopSpeech();
+      clearReceiptPreview();
     };
-  }, [stopSpeech]);
+  }, [stopSpeech, clearReceiptPreview]);
 
   const toggleListening = () => {
     setError("");
     if (isListening) {
+      playCatatSound("mic_stop", { personaId });
       stopSpeech();
       return;
     }
@@ -167,6 +184,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
       ).webkitSpeechRecognition;
 
     if (!SpeechRecognitionAPI) {
+      playCatatSound("error", { personaId });
       setError(
         "Browser ini belum mendukung Web Speech API. Gunakan Chrome atau Safari."
       );
@@ -187,6 +205,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
     };
 
     recognition.onerror = () => {
+      playCatatSound("error", { personaId });
       setError(
         "Gagal mengakses mikrofon. Pastikan izin mikrofon browser sudah aktif."
       );
@@ -198,12 +217,14 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
     };
 
     recognitionRef.current = recognition;
+    playCatatSound("mic_start", { personaId });
     setIsListening(true);
     recognition.start();
   };
 
   const handleParseVoice = async () => {
     if (!voiceText.trim() || loading) return;
+    playCatatSound("tap", { personaId });
     setLoading(true);
     setError("");
     try {
@@ -218,6 +239,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
         data.type === "income" || data.type === "transfer"
           ? data.type
           : "expense";
+      playCatatSound("scan_lock", { personaId });
       setResult({
         type: parsedType,
         amount: Number(data.amount) || 0,
@@ -226,16 +248,19 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
         source: "voice",
       });
     } catch (err: unknown) {
+      playCatatSound("error", { personaId });
       setError(err instanceof Error ? err.message : "Terjadi kesalahan");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleScanReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || loading) return;
+  const handleScanReceiptFile = async (file: File) => {
+    if (loading) return;
+
+    clearReceiptPreview();
+    const objectUrl = URL.createObjectURL(file);
+    setReceiptPreviewUrl(objectUrl);
 
     setLoading(true);
     setError("");
@@ -245,47 +270,44 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
         maxWidthOrHeight: 1280,
         useWebWorker: true,
       });
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        try {
-          const base64 = reader.result as string;
-          const res = await fetch("/api/scan-receipt", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              imageBase64: base64,
-              mimeType: compressed.type || file.type || "image/jpeg",
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Gagal membaca struk");
-          setResult({
-            type: "expense",
-            amount: Number(data.total_amount) || 0,
-            note: data.note || data.merchant || "Scan Struk",
-            merchant: data.merchant,
-            voucher_saved: Number(data.voucher_saved) || 0,
-            category: data.category || "Belanja",
-            source: "ocr",
-          });
-        } catch (err: unknown) {
-          setError(err instanceof Error ? err.message : "Gagal membaca struk");
-        } finally {
-          setLoading(false);
-        }
-      };
-      reader.onerror = () => {
-        setError("Gagal membaca file gambar");
-        setLoading(false);
-      };
-      reader.readAsDataURL(compressed);
-    } catch {
-      setError("Gagal mengompres gambar");
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Gagal membaca file gambar"));
+        reader.readAsDataURL(compressed);
+      });
+
+      const res = await fetch("/api/scan-receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: base64,
+          mimeType: compressed.type || file.type || "image/jpeg",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal membaca struk");
+
+      playCatatSound("scan_lock", { personaId });
+      setResult({
+        type: "expense",
+        amount: Number(data.total_amount) || 0,
+        note: data.note || data.merchant || "Scan Struk",
+        merchant: data.merchant,
+        voucher_saved: Number(data.voucher_saved) || 0,
+        category: data.category || "Belanja",
+        source: "ocr",
+      });
+    } catch (err: unknown) {
+      playCatatSound("error", { personaId });
+      setError(err instanceof Error ? err.message : "Gagal membaca struk");
+    } finally {
       setLoading(false);
     }
   };
 
   const handleSwitchType = (nextType: "expense" | "income") => {
+    playCatatSound("tap", { personaId });
     setResult((prev) => {
       if (!prev) return prev;
       const matchesGroup = DEFAULT_CATEGORIES.some(
@@ -309,6 +331,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
 
     const cleanAmount = Number(result.amount) || 0;
     if (cleanAmount <= 0) {
+      playCatatSound("error", { personaId });
       setError("Nominal transaksi harus lebih dari 0.");
       return;
     }
@@ -329,8 +352,10 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
       });
       setResult(null);
       setVoiceText("");
+      clearReceiptPreview();
       onClose();
     } catch (err: unknown) {
+      playCatatSound("error", { personaId });
       setError(
         err instanceof Error
           ? err.message
@@ -342,6 +367,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
   };
 
   const handleClose = () => {
+    playCatatSound("tap", { personaId });
     stopSpeech();
     setError("");
     onClose();
@@ -372,20 +398,24 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
                   Catat Cepat AI
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Tutup Catat Cepat AI"
-                className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <CatatSoundToggle personaId={personaId} />
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="Tutup Catat Cepat AI"
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl shadow-sm mb-4">
               <button
                 type="button"
                 onClick={() => {
+                  playCatatSound("tap", { personaId });
                   stopSpeech();
                   setMode("voice");
                   setResult(null);
@@ -403,6 +433,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
               <button
                 type="button"
                 onClick={() => {
+                  playCatatSound("tap", { personaId });
                   stopSpeech();
                   setMode("ocr");
                   setResult(null);
@@ -420,6 +451,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
               <button
                 type="button"
                 onClick={() => {
+                  playCatatSound("tap", { personaId });
                   stopSpeech();
                   setMode("manual");
                   setError("");
@@ -516,43 +548,15 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
             )}
 
             {mode === "ocr" && !result && (
-              <div className="space-y-3">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleScanReceipt}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={loading}
-                  className="w-full bg-white border-2 border-dashed border-[#FF9F43]/50 rounded-3xl py-10 flex flex-col items-center justify-center gap-2 text-slate-600 active:scale-[0.99] transition-transform"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-8 h-8 text-[#FF9F43] animate-spin" />
-                      <span className="text-sm font-bold">
-                        AI sedang membaca struk...
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <div className="w-14 h-14 rounded-2xl bg-orange-50 text-[#FF9F43] flex items-center justify-center">
-                        <Camera className="w-7 h-7" />
-                      </div>
-                      <span className="text-sm font-bold text-slate-800">
-                        Foto Struk atau Pilih Screenshot
-                      </span>
-                      <span className="text-xs text-slate-400">
-                        Otomatis deteksi merchant & hemat voucher
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
+              <ReceiptScanPicker
+                personaId={personaId}
+                accentColor={accent}
+                accentSoft={accentSoft}
+                previewUrl={receiptPreviewUrl}
+                scanning={loading}
+                onSelectFile={handleScanReceiptFile}
+                onClear={clearReceiptPreview}
+              />
             )}
 
             {error && (
@@ -671,7 +675,10 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
                           <button
                             key={w.id}
                             type="button"
-                            onClick={() => setSelectedWalletId(w.id)}
+                            onClick={() => {
+                              playCatatSound("tap", { personaId });
+                              setSelectedWalletId(w.id);
+                            }}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-all ${
                               active
                                 ? "bg-[#1E293B] text-white border-[#1E293B]"
