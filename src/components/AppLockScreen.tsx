@@ -3,12 +3,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Lock, LogIn, Delete, ShieldCheck, AlertCircle } from "lucide-react";
+import { Lock, Delete, ShieldCheck, AlertCircle, LogOut } from "lucide-react";
 import { usePersona } from "@/components/PersonaProvider";
+import { createClient } from "@/lib/supabase";
 import {
+  APP_LOCK_EVENT,
   isPinConfigured,
   verifyAppPin,
   setAppLocked,
+  clearAppPin,
   getLockoutRemainingSeconds,
   recordFailedPinAttempt,
   resetPinAttempts,
@@ -25,7 +28,7 @@ const KEYPAD_ROWS = [
   ["1", "2", "3"],
   ["4", "5", "6"],
   ["7", "8", "9"],
-  ["login", "0", "backspace"],
+  ["empty", "0", "backspace"],
 ] as const;
 
 export default function AppLockScreen({
@@ -42,14 +45,36 @@ export default function AppLockScreen({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
   const [verifying, setVerifying] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
+
+  const syncLockState = useCallback(() => {
+    setPinEnabled(isPinConfigured());
+    setCooldownSec(getLockoutRemainingSeconds(Date.now()));
+  }, []);
 
   useEffect(() => {
     if (!locked) return;
-    setPinEnabled(isPinConfigured());
+    syncLockState();
     setPinInput("");
     setErrorMsg(null);
-    setCooldownSec(getLockoutRemainingSeconds(Date.now()));
+
+    const onSync = () => syncLockState();
+    window.addEventListener(APP_LOCK_EVENT, onSync);
+    window.addEventListener("storage", onSync);
+    return () => {
+      window.removeEventListener(APP_LOCK_EVENT, onSync);
+      window.removeEventListener("storage", onSync);
+    };
+  }, [locked, syncLockState]);
+
+  useEffect(() => {
+    if (!locked) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [locked]);
 
   useEffect(() => {
@@ -65,12 +90,22 @@ export default function AppLockScreen({
     return () => window.clearInterval(timer);
   }, [cooldownSec]);
 
-  const redirectToLogin = useCallback(() => {
-    setAppLocked(false);
-    onUnlocked();
-    const nextUrl = encodeURIComponent(pathname || "/");
-    router.push(`${loginPath}?next=${nextUrl}`);
-  }, [loginPath, onUnlocked, pathname, router]);
+  const handleSignOutToLogin = useCallback(async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      clearAppPin();
+      setAppLocked(false);
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      onUnlocked();
+      const nextUrl = encodeURIComponent(pathname || "/");
+      router.replace(`${loginPath}?next=${nextUrl}`);
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
+  }, [loginPath, onUnlocked, pathname, router, signingOut]);
 
   const submitPin = useCallback(
     async (candidate: string) => {
@@ -94,9 +129,7 @@ export default function AppLockScreen({
               `Terlalu banyak percobaan gagal. Coba lagi dalam ${result.lockoutSeconds} detik.`
             );
           } else {
-            setErrorMsg(
-              `PIN salah (${result.attempts}/5 percobaan).`
-            );
+            setErrorMsg(`PIN salah (${result.attempts}/5 percobaan).`);
           }
         }
       } finally {
@@ -107,7 +140,7 @@ export default function AppLockScreen({
   );
 
   const handleDigit = (digit: string) => {
-    if (verifying || cooldownSec > 0) return;
+    if (verifying || signingOut || cooldownSec > 0) return;
     if (pinInput.length >= PIN_LENGTH) return;
     const next = `${pinInput}${digit}`;
     setPinInput(next);
@@ -118,7 +151,7 @@ export default function AppLockScreen({
   };
 
   const handleBackspace = () => {
-    if (verifying) return;
+    if (verifying || signingOut) return;
     setPinInput((prev) => prev.slice(0, -1));
     setErrorMsg(null);
   };
@@ -145,7 +178,6 @@ export default function AppLockScreen({
             transition={{ duration: 0.35 }}
             className="w-full max-w-md bg-white rounded-3xl p-6 shadow-[0_12px_36px_rgba(30,41,59,0.08)] space-y-5"
           >
-            {/* Header Persona & Status */}
             <div className="flex flex-col items-center text-center space-y-2.5">
               <div
                 style={{
@@ -171,13 +203,12 @@ export default function AppLockScreen({
               <p className="text-xs text-slate-500 max-w-xs">
                 {pinEnabled
                   ? "Masukkan 6-digit PIN untuk membuka akses dompet & catatan."
-                  : "PIN belum aktif. Lanjutkan ke halaman login untuk memverifikasi akun."}
+                  : "PIN belum aktif. Keluar & login ulang untuk memverifikasi sesi."}
               </p>
             </div>
 
             {pinEnabled ? (
               <>
-                {/* PIN Dots */}
                 <div className="flex items-center justify-center gap-3 py-1">
                   {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
                     const filled = idx < pinInput.length;
@@ -209,21 +240,10 @@ export default function AppLockScreen({
                   </div>
                 )}
 
-                {/* Numeric Keypad */}
                 <div className="grid grid-cols-3 gap-2.5">
-                  {KEYPAD_ROWS.flat().map((key) => {
-                    if (key === "login") {
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={redirectToLogin}
-                          className="h-13 rounded-2xl bg-slate-100 text-slate-700 text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform"
-                        >
-                          <LogIn className="w-4 h-4" />
-                          <span>Login</span>
-                        </button>
-                      );
+                  {KEYPAD_ROWS.flat().map((key, i) => {
+                    if (key === "empty") {
+                      return <div key={`empty_${i}`} className="h-13" />;
                     }
                     if (key === "backspace") {
                       return (
@@ -231,7 +251,7 @@ export default function AppLockScreen({
                           key={key}
                           type="button"
                           onClick={handleBackspace}
-                          disabled={verifying || pinInput.length === 0}
+                          disabled={verifying || signingOut || pinInput.length === 0}
                           aria-label="Hapus digit PIN"
                           className="h-13 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
                         >
@@ -244,7 +264,7 @@ export default function AppLockScreen({
                         key={key}
                         type="button"
                         onClick={() => handleDigit(key)}
-                        disabled={verifying || cooldownSec > 0}
+                        disabled={verifying || signingOut || cooldownSec > 0}
                         className="h-13 rounded-2xl bg-[#FFF8EE] hover:bg-amber-50 text-lg font-extrabold text-slate-900 shadow-[0_2px_10px_rgba(30,41,59,0.04)] active:scale-95 transition-transform disabled:opacity-40"
                       >
                         {key}
@@ -252,21 +272,36 @@ export default function AppLockScreen({
                     );
                   })}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleSignOutToLogin}
+                  disabled={signingOut || verifying}
+                  className="w-full py-2.5 rounded-2xl text-xs font-bold text-slate-500 hover:bg-slate-50 flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>
+                    {signingOut ? "Mengakhiri sesi..." : "Keluar Akun & Login Ulang"}
+                  </span>
+                </button>
               </>
             ) : (
               <div className="space-y-2.5">
                 <button
                   type="button"
-                  onClick={redirectToLogin}
+                  onClick={handleSignOutToLogin}
+                  disabled={signingOut}
                   style={{ backgroundColor: persona.accent }}
-                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
                 >
-                  <LogIn className="w-4 h-4" />
-                  <span>Buka Kunci & Lanjut Login</span>
+                  <LogOut className="w-4 h-4" />
+                  <span>
+                    {signingOut ? "Mengakhiri sesi..." : "Keluar Akun & Login"}
+                  </span>
                 </button>
                 <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Aktifkan PIN di menu Profil untuk kunci cepat</span>
+                  <span>Aktifkan PIN 6 digit di menu Profil untuk kunci cepat</span>
                 </div>
               </div>
             )}
