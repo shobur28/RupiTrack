@@ -21,6 +21,8 @@ interface BottomNavProps {
   streakDays?: number;
 }
 
+const OPEN_CATAT_EVENT = "rupitrack:open-catat";
+
 const normalizeDeltaType = (rawType?: string): DeltaTxType => {
   const t = (rawType || "").toLowerCase();
   if (t.includes("income") || t.includes("masuk") || t.includes("topup")) {
@@ -40,7 +42,7 @@ export default function BottomNav({
 }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { persona } = usePersona();
+  const { persona, isLocked } = usePersona();
   const [isCatatOpen, setIsCatatOpen] = useState(false);
   const [deltaFlight, setDeltaFlight] = useState<CashflowDeltaPayload | null>(
     null
@@ -54,13 +56,32 @@ export default function BottomNav({
     if (
       openCatatSignal &&
       openCatatSignal > 0 &&
-      openCatatSignal !== lastHandledSignalRef.current
+      openCatatSignal !== lastHandledSignalRef.current &&
+      !isLocked
     ) {
       lastHandledSignalRef.current = openCatatSignal;
       playCatatSound("tap", { personaId: persona.id, streakDays });
       setIsCatatOpen(true);
     }
-  }, [openCatatSignal, persona.id, streakDays]);
+  }, [openCatatSignal, persona.id, streakDays, isLocked]);
+
+  useEffect(() => {
+    const handleExternalOpen = () => {
+      if (isLocked) return;
+      playCatatSound("tap", { personaId: persona.id, streakDays });
+      onCatatClick?.();
+      setIsCatatOpen(true);
+    };
+
+    window.addEventListener(OPEN_CATAT_EVENT, handleExternalOpen);
+    return () => window.removeEventListener(OPEN_CATAT_EVENT, handleExternalOpen);
+  }, [isLocked, onCatatClick, persona.id, streakDays]);
+
+  useEffect(() => {
+    if (isLocked && isCatatOpen) {
+      setIsCatatOpen(false);
+    }
+  }, [isLocked, isCatatOpen]);
 
   useEffect(() => {
     return () => {
@@ -105,6 +126,7 @@ export default function BottomNav({
   ];
 
   const handleCatatPress = () => {
+    if (isLocked) return;
     playCatatSound("tap", { personaId: persona.id, streakDays });
     onCatatClick?.();
     setIsCatatOpen(true);
@@ -127,10 +149,8 @@ export default function BottomNav({
 
       await saveTransaction(data, targetWalletId);
 
-      const amountNum = Number(
-        (data as { amount?: number | string }).amount ?? 0
-      );
-      const rawType = (data as { type?: string }).type;
+      const amountNum = Number(data.amount ?? 0);
+      const rawType = data.type;
 
       playCatatSound("coin_drop", { personaId: persona.id, streakDays });
       playCatatSound("save_success", { personaId: persona.id, streakDays });
@@ -156,7 +176,12 @@ export default function BottomNav({
     <>
       <CashflowDeltaFlight payload={deltaFlight} accent={persona.accent} />
 
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40">
+      <nav
+        aria-hidden={isLocked}
+        className={`lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 ${
+          isLocked ? "pointer-events-none select-none" : ""
+        }`}
+      >
         <div className="bg-white/95 backdrop-blur-md border-t border-slate-100 rounded-t-3xl shadow-[0_-4px_24px_rgba(30,41,59,0.06)] px-4 pb-5 pt-2.5">
           <div className="grid grid-cols-5 items-end">
             {navItems.map((item) => {
@@ -223,10 +248,11 @@ export default function BottomNav({
                 whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.88 }}
                 type="button"
+                disabled={isLocked}
                 onClick={handleCatatPress}
                 aria-label="Catat Transaksi"
                 style={{ boxShadow: `0 0 0 4px ${persona.bg}` }}
-                className="relative w-14 h-14 rounded-full bg-[#1E293B] text-white flex items-center justify-center shadow-[0_8px_24px_rgba(30,41,59,0.3)]"
+                className="relative w-14 h-14 rounded-full bg-[#1E293B] text-white flex items-center justify-center shadow-[0_8px_24px_rgba(30,41,59,0.3)] disabled:opacity-50"
               >
                 <div className="relative flex items-center justify-center">
                   <Mic className="w-6 h-6" />
@@ -277,7 +303,7 @@ export default function BottomNav({
       </nav>
 
       <CatatSheet
-        open={isCatatOpen}
+        open={isCatatOpen && !isLocked}
         onClose={() => setIsCatatOpen(false)}
         onSaved={handleSaveToSupabase}
       />

@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { PersonaProvider } from "@/components/PersonaProvider";
 import PwaRegister from "@/components/PwaRegister";
+import DesktopSidebar from "@/components/DesktopSidebar";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -47,9 +48,14 @@ export default function RootLayout({
         <PersonaProvider>
           <div
             style={{ backgroundColor: "var(--rt-bg, #FFF8EE)" }}
-            className="mx-auto max-w-md min-h-screen shadow-xl transition-colors duration-300"
+            className="min-h-screen transition-colors duration-300"
           >
-            {children}
+            <div className="mx-auto w-full max-w-md lg:max-w-6xl lg:flex lg:gap-6 lg:px-6 lg:py-6">
+              <DesktopSidebar />
+              <div className="flex-1 min-w-0 lg:rounded-[32px] lg:bg-white/55 lg:backdrop-blur-xs lg:shadow-[0_12px_40px_rgba(30,41,59,0.05)] lg:border lg:border-white/80 lg:overflow-hidden">
+                {children}
+              </div>
+            </div>
           </div>
         </PersonaProvider>
       </body>
