@@ -175,12 +175,25 @@ export default function LoginPage() {
         router.replace("/");
         router.refresh();
       } else {
-        const { error: signUpErr } = await supabase.auth.signUp({
+        const emailRedirectTo = `${window.location.origin}/login`;
+        const { data, error: signUpErr } = await supabase.auth.signUp({
           email: trimmedEmail,
           password,
+          options: {
+            emailRedirectTo,
+          },
         });
         if (signUpErr) throw new Error(signUpErr.message);
-        setInfo("Akun berhasil dibuat! Silakan cek email atau langsung masuk.");
+
+        if (data.session) {
+          router.replace("/");
+          router.refresh();
+          return;
+        }
+
+        setInfo(
+          "Akun berhasil dibuat! Cek email kamu untuk konfirmasi, lalu masuk."
+        );
         setMode("login");
       }
     } catch (err: unknown) {
@@ -430,7 +443,9 @@ export default function LoginPage() {
             <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type={showPassword ? "text" : "password"}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password (min. 6 karakter)"
