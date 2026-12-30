@@ -44,3 +44,4 @@ next-env.d.ts
 tests/.auth/
 test-results/
 playwright-report/
+public/personas/.DS_Store

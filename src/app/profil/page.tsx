@@ -22,7 +22,13 @@ import {
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
-import { PERSONA_LIST, type PersonaId } from "@/lib/personas";
+import {
+  DEFAULT_PERSONA,
+  PERSONAS,
+  PERSONA_LIST,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
 import { getStreak } from "@/lib/transactions";
 import {
@@ -41,6 +47,38 @@ interface ExportTx {
   note: string | null;
   source: string | null;
   categories: { name: string } | null;
+}
+
+function PersonaAvatar({
+  persona,
+  className = "w-10 h-10 rounded-xl",
+  emojiClassName = "text-xl",
+}: {
+  persona: PersonaConfig;
+  className?: string;
+  emojiClassName?: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <div
+      style={{
+        background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+      }}
+      className={`relative overflow-hidden flex items-center justify-center shadow-sm shrink-0 ${className}`}
+    >
+      {persona.avatarSrc && !imgFailed ? (
+        <img
+          src={persona.avatarSrc}
+          alt={persona.name}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <span className={emojiClassName}>{persona.mascotEmoji}</span>
+      )}
+    </div>
+  );
 }
 
 const formatRupiah = (amount: number) =>
@@ -76,7 +114,35 @@ const playSoftBeep = () => {
 
 export default function ProfilPage() {
   const router = useRouter();
-  const { personaId, persona, setPersona } = usePersona();
+  const personaCtx = usePersona();
+
+  const rawPersona = personaCtx?.persona as
+    | (Partial<PersonaConfig> & { id?: PersonaId })
+    | undefined;
+  const personaId: PersonaId =
+    (personaCtx?.personaId as PersonaId) ||
+    (rawPersona?.id && rawPersona.id in PERSONAS
+      ? rawPersona.id
+      : DEFAULT_PERSONA.id);
+  const basePersona =
+    personaId in PERSONAS ? PERSONAS[personaId] : DEFAULT_PERSONA;
+
+  const persona: PersonaConfig = {
+    ...basePersona,
+    ...rawPersona,
+    bg: rawPersona?.bg || basePersona.bg,
+    accent: rawPersona?.accent || basePersona.accent,
+    accentSoft: rawPersona?.accentSoft || basePersona.accentSoft,
+    accentText: rawPersona?.accentText || basePersona.accentText,
+    heroFrom: rawPersona?.heroFrom || basePersona.heroFrom,
+    heroTo: rawPersona?.heroTo || basePersona.heroTo,
+    name: rawPersona?.name || basePersona.name,
+    mascotLabel: rawPersona?.mascotLabel || basePersona.mascotLabel,
+    mascotEmoji: rawPersona?.mascotEmoji || basePersona.mascotEmoji,
+    avatarSrc: rawPersona?.avatarSrc || basePersona.avatarSrc,
+  };
+
+  const setPersona = personaCtx?.setPersona ?? (async () => {});
 
   const [userEmail, setUserEmail] = useState("Memuat...");
   const [displayName, setDisplayName] = useState("Shobur");
@@ -261,7 +327,7 @@ export default function ProfilPage() {
             }
             .container { max-width: 780px; margin: 0 auto; }
             .hero {
-              background: linear-gradient(135deg, ${persona.heroFrom} 0%, ${persona.heroVia} 50%, ${persona.heroTo} 100%);
+              background: linear-gradient(135deg, ${persona.heroFrom} 0%, ${persona.heroTo} 100%);
               border-radius: 24px;
               padding: 24px 28px;
               color: #FFFFFF;
@@ -513,12 +579,11 @@ export default function ProfilPage() {
 
       <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] flex items-center justify-between mb-4">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div
-            style={{ backgroundColor: persona.accentSoft }}
-            className="w-14 h-14 rounded-full flex items-center justify-center text-2xl shadow-sm shrink-0 transition-colors"
-          >
-            {persona.mascotEmoji}
-          </div>
+          <PersonaAvatar
+            persona={persona}
+            className="w-14 h-14 rounded-full"
+            emojiClassName="text-2xl"
+          />
           <div className="min-w-0">
             <h2 className="text-base font-extrabold truncate">{displayName}</h2>
             <p className="text-xs text-slate-500 truncate">{userEmail}</p>
@@ -549,7 +614,7 @@ export default function ProfilPage() {
             Pilih Persona & Tema
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           {PERSONA_LIST.map((p) => {
             const active = personaId === p.id;
             return (
@@ -566,19 +631,16 @@ export default function ProfilPage() {
                 {active && (
                   <span
                     style={{ backgroundColor: p.accent }}
-                    className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full text-white flex items-center justify-center shadow-sm"
+                    className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full text-white flex items-center justify-center shadow-sm z-10"
                   >
                     <Check className="w-3 h-3 stroke-[3]" />
                   </span>
                 )}
-                <div
-                  style={{
-                    background: `linear-gradient(135deg, ${p.heroFrom}, ${p.heroTo})`,
-                  }}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-sm mb-2"
-                >
-                  {p.mascotEmoji}
-                </div>
+                <PersonaAvatar
+                  persona={p}
+                  className="w-10 h-10 rounded-xl mb-2"
+                  emojiClassName="text-xl"
+                />
                 <p className="text-xs font-extrabold text-slate-800 leading-tight">
                   {p.name}
                 </p>
@@ -769,12 +831,12 @@ export default function ProfilPage() {
       </button>
 
       {isPinModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4">
           <div
             style={{ backgroundColor: persona.bg }}
-            className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+            className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
           >
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4" style={{ color: persona.accent }} />

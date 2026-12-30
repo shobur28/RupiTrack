@@ -1,109 +1,136 @@
-export type PersonaId = "warm" | "sakura" | "matcha" | "slate";
+export type PersonaId = "rupi-warm" | "slate-pro" | "gold-rich" | "eco-saver";
 
 export interface PersonaConfig {
   id: PersonaId;
   name: string;
-  tagline: string;
-  mascotEmoji: string;
   mascotLabel: string;
+  mascotEmoji: string;
+  avatarSrc: string;
+  tagline: string;
   bg: string;
   accent: string;
   accentSoft: string;
   accentText: string;
   heroFrom: string;
-  heroVia: string;
   heroTo: string;
   greetingPrefix: string;
   streakDoneText: string;
+  saveToast: (amountLabel: string) => string;
+  budgetWarn80: (pct: number, limitLabel: string) => string;
+  budgetOver100: (limitLabel: string) => string;
   tips: string[];
 }
 
 export const PERSONAS: Record<PersonaId, PersonaConfig> = {
-  warm: {
-    id: "warm",
+  "rupi-warm": {
+    id: "rupi-warm",
     name: "Rupi Warm",
-    tagline: "Hangat & playful",
-    mascotEmoji: "👛",
     mascotLabel: "RUPI",
+    mascotEmoji: "👛",
+    avatarSrc: "/personas/rupi-warm.jpg",
+    tagline: "Hangat & Suportif • Si Paling Sabar",
     bg: "#FFF8EE",
-    accent: "#FF9F43",
-    accentSoft: "#FFF1D6",
-    accentText: "#9A5B00",
-    heroFrom: "#FFCE73",
-    heroVia: "#FFA94D",
-    heroTo: "#FF8A3D",
+    accent: "#FF7E36",
+    accentSoft: "#FFF0E6",
+    accentText: "#C2410C",
+    heroFrom: "#FF9F43",
+    heroTo: "#FF6B6B",
     greetingPrefix: "Halo",
-    streakDoneText: "Catatan hari ini sudah aman!",
+    streakDoneText: "Pelan-pelan tapi konsisten, dompetmu aman terkendali.",
+    saveToast: (amt) => `Sip, ${amt} udah masuk catatan. Santai, masih on track!`,
+    budgetWarn80: (pct, limit) =>
+      `Sudah ${pct}% dari budget ${limit}. Yuk rem dikit biar tetap nyaman.`,
+    budgetOver100: (limit) =>
+      `Lewat dikit dari budget ${limit}—nggak apa, besok kita atur ritmenya lagi.`,
     tips: [
-      "Hebat! Catat pengeluaran kecil seperti kopi biar budget tetap aman.",
-      "Coba fitur Scan Struk di tombol Catat biar hemat voucher otomatis terhitung!",
-      "Jaga streak setiap hari supaya keuanganmu makin terpantau rapi.",
+      "Cek struk sebelum checkout, sering ada voucher nyempil.",
+      "Catat jajan kecil di hari yang sama biar nggak lupa.",
     ],
   },
-  sakura: {
-    id: "sakura",
-    name: "Sakura Soft",
-    tagline: "Lembut & estetik",
-    mascotEmoji: "🎀",
-    mascotLabel: "MIMI",
-    bg: "#FFF5F7",
-    accent: "#F472B6",
-    accentSoft: "#FCE7F3",
-    accentText: "#9D174D",
-    heroFrom: "#FBCFE8",
-    heroVia: "#F9A8D4",
-    heroTo: "#EC4899",
-    greetingPrefix: "Hai",
-    streakDoneText: "Yeay, catatan hari ini beres!",
-    tips: [
-      "Self-reward boleh kok, asal tetap masuk rencana ya!",
-      "Scan struk belanja biar diskon & promo nggak kelewat dicatat.",
-      "Konsisten kecil tiap hari bikin tabungan makin manis hasilnya.",
-    ],
-  },
-  matcha: {
-    id: "matcha",
-    name: "Matcha Zen",
-    tagline: "Adem & fokus hemat",
-    mascotEmoji: "🍵",
-    mascotLabel: "MATCHA",
-    bg: "#F3F8F2",
-    accent: "#2E8B57",
-    accentSoft: "#E2F2E8",
-    accentText: "#1E5631",
-    heroFrom: "#86EFAC",
-    heroVia: "#4ADE80",
-    heroTo: "#2E8B57",
-    greetingPrefix: "Salam",
-    streakDoneText: "Tenang, hari ini sudah tercatat.",
-    tips: [
-      "Tunggu 24 jam sebelum beli barang yang bukan kebutuhan utama.",
-      "Catatan yang rapi bikin pikiran lebih tenang di akhir bulan.",
-      "Sedikit demi sedikit, penghematan kecil akan terasa besar.",
-    ],
-  },
-  slate: {
-    id: "slate",
+  "slate-pro": {
+    id: "slate-pro",
     name: "Slate Pro",
-    tagline: "Tegas & profesional",
-    mascotEmoji: "💼",
     mascotLabel: "ARKA",
-    bg: "#F4F6F8",
+    mascotEmoji: "💼",
+    avatarSrc: "/personas/slate-pro.jpg",
+    tagline: "Tegas & Terstruktur • Fokus Run-rate",
+    bg: "#F4F6F9",
     accent: "#2563EB",
     accentSoft: "#DBEAFE",
     accentText: "#1E40AF",
-    heroFrom: "#93C5FD",
-    heroVia: "#60A5FA",
-    heroTo: "#2563EB",
+    heroFrom: "#334155",
+    heroTo: "#1E293B",
     greetingPrefix: "Selamat datang",
-    streakDoneText: "Log harian terverifikasi.",
+    streakDoneText: "Log harian aktif. Run-rate dan saldo terpantau.",
+    saveToast: (amt) => `Tercatat: ${amt}. Saldo & pace diperbarui.`,
+    budgetWarn80: (pct, limit) =>
+      `Utilisasi ${pct}% dari batas ${limit}. Kurangi variabel non-esensial.`,
+    budgetOver100: (limit) =>
+      `Over budget (${limit}). Evaluasi transaksi terakhir segera.`,
     tips: [
-      "Evaluasi rasio pengeluaran terbesar di menu Rencana secara berkala.",
-      "Gunakan export CSV atau PDF di Profil untuk arsip bulanan.",
-      "Disiplin pencatatan adalah fondasi arus kas yang sehat.",
+      "Pisahkan pos tagihan tetap dari dana operasional harian.",
+      "Audit transaksi terbesar tiap akhir pekan.",
+    ],
+  },
+  "gold-rich": {
+    id: "gold-rich",
+    name: "Gold Rich",
+    mascotLabel: "AUREL",
+    mascotEmoji: "🪙",
+    avatarSrc: "/personas/gold-rich.jpg",
+    tagline: "Ambisius & Tumbuh • Target Cuan Maksimal",
+    bg: "#FFFBEB",
+    accent: "#D97706",
+    accentSoft: "#FEF3C7",
+    accentText: "#92400E",
+    heroFrom: "#F59E0B",
+    heroTo: "#B45309",
+    greetingPrefix: "Gas",
+    streakDoneText: "Disiplin catat = modal kuat buat naik kelas.",
+    saveToast: (amt) => `Mantap, ${amt} tercatat. Jaga surplus buat alokasi!`,
+    budgetWarn80: (pct, limit) =>
+      `${pct}% dari target ${limit} terpakai. Amankan porsi nabung dulu.`,
+    budgetOver100: (limit) =>
+      `Melewati batas ${limit}. Saatnya tekan leak biar margin balik.`,
+    tips: [
+      "Sisihkan alokasi investasi di awal bulan, bukan sisa akhir bulan.",
+      "Bandingkan harga per unit sebelum beli barang sekunder.",
+    ],
+  },
+  "eco-saver": {
+    id: "eco-saver",
+    name: "Eco Saver",
+    mascotLabel: "LEAF",
+    mascotEmoji: "🌿",
+    avatarSrc: "/personas/eco-saver.jpg",
+    tagline: "Hemat & Sadar Diri • Habit Lebih Hijau",
+    bg: "#F2FBF5",
+    accent: "#16A34A",
+    accentSoft: "#DCFCE7",
+    accentText: "#166534",
+    heroFrom: "#22C55E",
+    heroTo: "#15803D",
+    greetingPrefix: "Hai",
+    streakDoneText: "Minim impulse, maksimal sadar diri. Keren!",
+    saveToast: (amt) => `Tercatat ${amt}. Satu langkah lagi ke habit yang lebih sadar.`,
+    budgetWarn80: (pct, limit) =>
+      `Udah ${pct}% dari budget ${limit}. Coba pause 24 jam sebelum belanja lagi.`,
+    budgetOver100: (limit) =>
+      `Lewat dari budget ${limit}. Mode hemat diaktifkan sampai gajian.`,
+    tips: [
+      "Pakai aturan 24 jam buat belanja impulsif di e-commerce.",
+      "Masak atau bawa bekal sesekali buat jaga napas dompet.",
     ],
   },
 };
 
+export const DEFAULT_PERSONA: PersonaConfig = PERSONAS["rupi-warm"];
+
 export const PERSONA_LIST: PersonaConfig[] = Object.values(PERSONAS);
-export const DEFAULT_PERSONA: PersonaId = "warm";
+
+export function getPersonaById(id?: string | null): PersonaConfig {
+  if (id && id in PERSONAS) {
+    return PERSONAS[id as PersonaId];
+  }
+  return DEFAULT_PERSONA;
+}

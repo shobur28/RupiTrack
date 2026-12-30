@@ -1,203 +1,389 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Sparkles,
-  Mic,
-  Camera,
-  Flame,
   Mail,
   Lock,
   Eye,
   EyeOff,
   ArrowRight,
-  Loader2,
+  Sparkles,
   ShieldCheck,
+  Mic,
+  Camera,
+  Flame,
+  Loader2,
+  Check,
+  Pause,
+  Play,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { usePersona } from "@/components/PersonaProvider";
+import {
+  DEFAULT_PERSONA,
+  PERSONA_LIST,
+  PERSONAS,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 
-interface PersonaOption {
-  id: string;
-  name: string;
-  mascotEmoji: string;
-  mascotLabel: string;
-  tagline: string;
-  bg: string;
-  accent: string;
-  accentSoft: string;
-  accentText: string;
-  heroFrom: string;
-  heroVia: string;
-  heroTo: string;
+const AUTO_SLIDE_MS = 3200;
+
+const LOGIN_COPY: Record<
+  PersonaId,
+  {
+    badge: string;
+    headlineLead: string;
+    headlineAccent: string;
+    subline: string;
+    ctaLogin: string;
+    ctaRegister: string;
+    glowSecondary: string;
+  }
+> = {
+  "rupi-warm": {
+    badge: "Streak!",
+    headlineLead: "Kunci Dompetmu.",
+    headlineAccent: "Gas Streak-nya!",
+    subline:
+      "Jangan kasih celah bocor harian. Catat kilat, jaga ritme, sikat targetmu.",
+    ctaLogin: "Masuk & Gas",
+    ctaRegister: "Daftar & Mulai Streak",
+    glowSecondary: "#FFC34D",
+  },
+  "slate-pro": {
+    badge: "Run-rate",
+    headlineLead: "Audit Tiap Rupiah.",
+    headlineAccent: "Tanpa Bocor.",
+    subline: "Kontrol ketat saldo, pacing, dan arus kas tanpa basa-basi.",
+    ctaLogin: "Masuk ke Console",
+    ctaRegister: "Aktifkan Akun Pro",
+    glowSecondary: "#38BDF8",
+  },
+  "gold-rich": {
+    badge: "Surplus",
+    headlineLead: "Amankan Surplus.",
+    headlineAccent: "Naik Kelas.",
+    subline:
+      "Uang nganggur itu rugi. Disiplin catat, tekan leak, perbesar margin.",
+    ctaLogin: "Masuk & Kejar Target",
+    ctaRegister: "Buka Akun & Sikat",
+    glowSecondary: "#FDE047",
+  },
+  "eco-saver": {
+    badge: "No-Impulse",
+    headlineLead: "Stop Impulsif.",
+    headlineAccent: "Sikat Target.",
+    subline:
+      "Hajar checkout nggak penting. Sadar diri, hemat tajam, napas dompet lega.",
+    ctaLogin: "Masuk Mode Hemat",
+    ctaRegister: "Mulai Habit Tajam",
+    glowSecondary: "#86EFAC",
+  },
+};
+
+function PersonaChip({
+  persona,
+  active,
+  onClick,
+}: {
+  persona: PersonaConfig;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      whileHover={{ y: -2, scale: 1.02 }}
+      whileTap={{ scale: 0.95 }}
+      transition={{ type: "spring", stiffness: 450, damping: 24 }}
+      style={{
+        backgroundColor: active ? "#FFFFFF" : "rgba(255,255,255,0.78)",
+        borderColor: active ? persona.accent : "rgba(148,163,184,0.22)",
+        boxShadow: active
+          ? `0 12px 26px -8px ${persona.accent}66`
+          : "0 4px 12px rgba(15,23,42,0.04)",
+      }}
+      className="relative rounded-2xl px-2 py-2.5 border-2 flex flex-col items-center gap-1.5 transition-colors"
+    >
+      {active && (
+        <motion.span
+          layoutId="activePersonaCheck"
+          style={{ backgroundColor: persona.accent }}
+          className="absolute -top-2 -right-1.5 w-5 h-5 rounded-full text-white flex items-center justify-center shadow-sm z-10"
+        >
+          <Check className="w-3 h-3 stroke-[3]" />
+        </motion.span>
+      )}
+      <div
+        style={{
+          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+        }}
+        className="relative overflow-hidden w-10 h-10 rounded-xl flex items-center justify-center text-lg shadow-sm"
+      >
+        {persona.avatarSrc && !imgFailed ? (
+          <img
+            src={persona.avatarSrc}
+            alt={persona.name}
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover scale-[1.15]"
+          />
+        ) : (
+          <span>{persona.mascotEmoji}</span>
+        )}
+      </div>
+      <span
+        style={{ color: active ? persona.accentText : "#334155" }}
+        className="text-[10px] font-extrabold leading-tight text-center truncate w-full"
+      >
+        {persona.name}
+      </span>
+    </motion.button>
+  );
 }
 
-const LOGIN_PERSONAS: PersonaOption[] = [
-  {
-    id: "warm",
-    name: "Rupi Warm",
-    mascotEmoji: "👛",
-    mascotLabel: "Rupi",
-    tagline:
-      "Hangat & playful. Cukup bicara atau foto struk, biar AI Rupi yang rapiin dompetmu.",
-    bg: "#FFF8EE",
-    accent: "#FF9F43",
-    accentSoft: "#FFF1D6",
-    accentText: "#9A5B00",
-    heroFrom: "#FFC34D",
-    heroVia: "#FF9F43",
-    heroTo: "#FF7E36",
-  },
-  {
-    id: "mint",
-    name: "Zen Mint",
-    mascotEmoji: "🌿",
-    mascotLabel: "Zen",
-    tagline:
-      "Tenang & rapi. Pantau arus kas bulanan tanpa pusing dengan insight otomatis.",
-    bg: "#F0FDF4",
-    accent: "#10B981",
-    accentSoft: "#D1FAE5",
-    accentText: "#065F46",
-    heroFrom: "#34D399",
-    heroVia: "#10B981",
-    heroTo: "#059669",
-  },
-  {
-    id: "cyber",
-    name: "Neon Cyber",
-    mascotEmoji: "⚡",
-    mascotLabel: "Cyber",
-    tagline:
-      "Cepat & tajam. Catat transaksi pakai suara dalam hitungan detik pakai AI.",
-    bg: "#F5F3FF",
-    accent: "#8B5CF6",
-    accentSoft: "#EDE9FE",
-    accentText: "#5B21B6",
-    heroFrom: "#A78BFA",
-    heroVia: "#8B5CF6",
-    heroTo: "#6D28D9",
-  },
-  {
-    id: "sakura",
-    name: "Sakura Soft",
-    mascotEmoji: "🌸",
-    mascotLabel: "Sakura",
-    tagline:
-      "Lembut & suportif. Jaga streak menabung harian biar target cepat tercapai.",
-    bg: "#FFF1F2",
-    accent: "#F43F5E",
-    accentSoft: "#FFE4E6",
-    accentText: "#9F1239",
-    heroFrom: "#FB7185",
-    heroVia: "#F43F5E",
-    heroTo: "#E11D48",
-  },
-];
+function HeroSlideStage({
+  persona,
+  progressKey,
+  autoSlide,
+}: {
+  persona: PersonaConfig;
+  progressKey: number;
+  autoSlide: boolean;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [persona.id]);
+
+  const copy = LOGIN_COPY[persona.id] ?? LOGIN_COPY["rupi-warm"];
+
+  return (
+    <div className="relative flex flex-col items-center justify-center pt-1 pb-2">
+      {/* Container diperlebar agar badge tidak menimpa label maskot */}
+      <div className="relative flex items-center justify-center w-64 h-40">
+        {/* Dynamic ambient blobs */}
+        <motion.div
+          key={`blob-a-${persona.id}`}
+          initial={{ opacity: 0.2, scale: 0.85 }}
+          animate={{
+            opacity: [0.45, 0.72, 0.45],
+            scale: [0.96, 1.14, 0.96],
+          }}
+          transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+          style={{
+            background: `radial-gradient(circle, ${persona.accent}70 0%, transparent 70%)`,
+          }}
+          className="absolute left-2 top-0 w-36 h-36 rounded-full blur-2xl pointer-events-none"
+        />
+        <motion.div
+          key={`blob-b-${persona.id}`}
+          initial={{ opacity: 0.2, scale: 0.85 }}
+          animate={{
+            opacity: [0.35, 0.65, 0.35],
+            scale: [1.06, 0.92, 1.06],
+          }}
+          transition={{ duration: 4.1, repeat: Infinity, ease: "easeInOut" }}
+          style={{
+            background: `radial-gradient(circle, ${copy.glowSecondary}88 0%, transparent 72%)`,
+          }}
+          className="absolute right-2 bottom-0 w-36 h-36 rounded-full blur-2xl pointer-events-none"
+        />
+
+        {/* Floating left mic orb — di luar frame kartu */}
+        <motion.div
+          animate={{ y: [-5, 5, -5], rotate: [-4, 4, -4] }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+          style={{
+            background: `linear-gradient(135deg, ${persona.accent}, #7C3AED)`,
+          }}
+          className="absolute left-2 top-3 z-20 w-10 h-10 rounded-2xl text-white flex items-center justify-center shadow-lg border-2 border-white"
+        >
+          <Mic className="w-4 h-4" />
+        </motion.div>
+
+        {/* Auto-sliding 3D persona card */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={persona.id}
+            initial={{ opacity: 0, x: 32, scale: 0.88, rotate: 3 }}
+            animate={{ opacity: 1, x: 0, scale: 1, rotate: 0 }}
+            exit={{ opacity: 0, x: -32, scale: 0.88, rotate: -3 }}
+            transition={{ type: "spring", stiffness: 330, damping: 25 }}
+            style={{
+              background: `linear-gradient(145deg, ${persona.heroFrom}, ${persona.heroTo})`,
+              boxShadow: `0 22px 44px -12px ${persona.accent}88`,
+            }}
+            className="relative overflow-hidden w-36 h-36 rounded-[36px] border-4 border-white flex items-center justify-center z-10"
+          >
+            {persona.avatarSrc && !imgFailed ? (
+              <img
+                src={persona.avatarSrc}
+                alt={persona.name}
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover scale-[1.18] -translate-y-1.5"
+              />
+            ) : (
+              <span className="text-6xl">{persona.mascotEmoji}</span>
+            )}
+
+            <div
+              style={{
+                background: `linear-gradient(90deg, ${persona.accent}E8, #0F172AE8)`,
+              }}
+              className="absolute inset-x-0 bottom-0 py-1.5 px-2 text-center backdrop-blur-[2px]"
+            >
+              <span className="text-[10px] font-extrabold tracking-wider uppercase text-white block truncate">
+                {persona.name}
+              </span>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Floating right streak pill — digeser ke luar agar tidak menimpa label */}
+        <motion.div
+          animate={{ y: [5, -5, 5], rotate: [2, -2, 2] }}
+          transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
+          style={{ borderColor: `${persona.accent}44` }}
+          className="absolute -right-2 top-1/2 -translate-y-1/2 z-20 bg-white px-3 py-1.5 rounded-full shadow-lg border flex items-center gap-1.5 whitespace-nowrap"
+        >
+          <Flame className="w-3.5 h-3.5" style={{ color: persona.accent }} />
+          <span
+            style={{ color: persona.accentText }}
+            className="text-[11px] font-extrabold"
+          >
+            {copy.badge}
+          </span>
+        </motion.div>
+      </div>
+
+      {/* Auto-slide progress bar */}
+      <div className="w-36 h-1.5 bg-white/80 rounded-full overflow-hidden mt-2.5 shadow-inner">
+        {autoSlide ? (
+          <motion.div
+            key={`${persona.id}-${progressKey}`}
+            initial={{ width: "0%" }}
+            animate={{ width: "100%" }}
+            transition={{ duration: AUTO_SLIDE_MS / 1000, ease: "linear" }}
+            style={{
+              background: `linear-gradient(90deg, ${persona.heroFrom}, ${persona.accent})`,
+            }}
+            className="h-full rounded-full"
+          />
+        ) : (
+          <div
+            style={{ backgroundColor: persona.accent }}
+            className="h-full w-full rounded-full opacity-60"
+          />
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function LoginPage() {
   const router = useRouter();
-  const personaCtx = usePersona() as unknown as {
-    persona?: { id?: string };
-    setPersona?: (id: string) => void;
-    setPersonaId?: (id: string) => void;
-  };
+  const { personaId, setPersona } = usePersona();
 
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [userLockedPersona, setUserLockedPersona] = useState(false);
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const activeId: PersonaId =
+    personaId && personaId in PERSONAS ? personaId : DEFAULT_PERSONA.id;
+  const activePersona: PersonaConfig = PERSONAS[activeId] ?? DEFAULT_PERSONA;
+  const activeCopy = LOGIN_COPY[activeId] ?? LOGIN_COPY["rupi-warm"];
+
+  const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const activePersona = LOGIN_PERSONAS[activeIdx];
+  const [autoSlide, setAutoSlide] = useState(true);
+  const [progressTick, setProgressTick] = useState(0);
 
-  // Selaraskan persona awal dengan context jika tersedia
+  const applyPersonaSlide = useCallback(
+    async (id: PersonaId) => {
+      setErrorMsg(null);
+      setProgressTick((t) => t + 1);
+      await setPersona(id);
+    },
+    [setPersona]
+  );
+
+  // Auto-slide 4 persona
   useEffect(() => {
-    if (userLockedPersona) return;
-    const currentId = personaCtx.persona?.id;
-    if (!currentId) return;
-    const foundIdx = LOGIN_PERSONAS.findIndex((p) => p.id === currentId);
-    if (foundIdx >= 0) {
-      setActiveIdx(foundIdx);
-    }
-  }, [personaCtx.persona?.id, userLockedPersona]);
+    if (!autoSlide || loading) return;
 
-  // Auto-cycle 4 persona setiap 4 detik sebelum user klik manual
-  useEffect(() => {
-    if (userLockedPersona) return;
-    const timer = setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % LOGIN_PERSONAS.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [userLockedPersona]);
+    const timer = window.setInterval(() => {
+      const idx = PERSONA_LIST.findIndex((p) => p.id === activeId);
+      const next = PERSONA_LIST[(idx + 1) % PERSONA_LIST.length];
+      setProgressTick((t) => t + 1);
+      void setPersona(next.id);
+    }, AUTO_SLIDE_MS);
 
-  const handleSelectPersona = (idx: number) => {
-    setUserLockedPersona(true);
-    setActiveIdx(idx);
-    const chosenId = LOGIN_PERSONAS[idx].id;
-    try {
-      if (typeof personaCtx.setPersona === "function") {
-        personaCtx.setPersona(chosenId);
-      } else if (typeof personaCtx.setPersonaId === "function") {
-        personaCtx.setPersonaId(chosenId);
-      }
-    } catch {
-      // Abaikan jika setter di PersonaProvider belum mendukung ID ini
-    }
+    return () => window.clearInterval(timer);
+  }, [autoSlide, loading, activeId, setPersona]);
+
+  const handleManualSelect = async (id: PersonaId) => {
+    setAutoSlide(false);
+    await applyPersonaSlide(id);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
-    setInfo("");
+    setErrorMsg(null);
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || password.length < 6) {
-      setError("Masukkan email valid & password minimal 6 karakter.");
+    const cleanEmail = email.trim();
+    if (!cleanEmail || password.length < 6) {
+      setErrorMsg("Isi email valid dan password minimal 6 karakter.");
       return;
     }
 
     setLoading(true);
     try {
       const supabase = createClient();
+
       if (mode === "login") {
-        const { error: signInErr } = await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
+        const { error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
           password,
         });
-        if (signInErr) throw new Error(signInErr.message);
-        router.replace("/");
-        router.refresh();
+        if (error) throw error;
       } else {
-        const emailRedirectTo = `${window.location.origin}/login`;
-        const { data, error: signUpErr } = await supabase.auth.signUp({
-          email: trimmedEmail,
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
           password,
           options: {
-            emailRedirectTo,
+            data: { persona: activeId },
           },
         });
-        if (signUpErr) throw new Error(signUpErr.message);
+        if (error) throw error;
 
-        if (data.session) {
-          router.replace("/");
-          router.refresh();
-          return;
+        if (!data.session) {
+          const { error: signInErr } =
+            await supabase.auth.signInWithPassword({
+              email: cleanEmail,
+              password,
+            });
+          if (signInErr) throw signInErr;
         }
-
-        setInfo(
-          "Akun berhasil dibuat! Cek email kamu untuk konfirmasi, lalu masuk."
-        );
-        setMode("login");
       }
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem("rupitrack_persona", activeId);
+      }
+
+      router.push("/");
+      router.refresh();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Autentikasi gagal.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Autentikasi gagal. Coba lagi."
+      );
     } finally {
       setLoading(false);
     }
@@ -205,309 +391,269 @@ export default function LoginPage() {
 
   return (
     <main
-      style={{ backgroundColor: activePersona.bg }}
-      className="relative min-h-screen overflow-hidden px-5 pt-8 pb-8 flex flex-col justify-between text-[#1E293B] transition-colors duration-500"
+      style={{
+        background: `radial-gradient(circle at 50% 10%, ${activePersona.accent}28 0%, ${activePersona.bg} 42%, ${activePersona.accentSoft} 100%)`,
+      }}
+      className="min-h-[100dvh] px-4 py-8 flex flex-col items-center justify-center text-[#1E293B] transition-all duration-500"
     >
-      {/* Animated Ambient Blobs */}
-      <motion.div
-        aria-hidden="true"
-        animate={{ scale: [1, 1.18, 1], x: [0, 18, 0], y: [0, -14, 0] }}
-        transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-        style={{ backgroundColor: activePersona.heroFrom }}
-        className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full opacity-25 blur-3xl transition-colors duration-700"
-      />
-      <motion.div
-        aria-hidden="true"
-        animate={{ scale: [1, 1.15, 1], x: [0, -14, 0], y: [0, 16, 0] }}
-        transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-        style={{ backgroundColor: activePersona.accent }}
-        className="pointer-events-none absolute bottom-12 -left-20 w-60 h-60 rounded-full opacity-20 blur-3xl transition-colors duration-700"
-      />
-
-      {/* Top Brand + Hero */}
-      <div className="relative z-10 flex flex-col items-center text-center">
-        <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="inline-flex items-center gap-2 bg-white/90 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-sm mb-5"
-        >
-          <Sparkles
-            className="w-3.5 h-3.5"
-            style={{ color: activePersona.accent }}
-          />
-          <span className="text-xs font-extrabold tracking-tight">
-            RupiTrack
-          </span>
-          <span
-            style={{
-              backgroundColor: activePersona.accentSoft,
-              color: activePersona.accentText,
-            }}
-            className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md transition-colors duration-500"
+      <div className="w-full max-w-md space-y-5">
+        {/* Top Brand + Auto-slide toggle */}
+        <div className="flex items-center justify-between">
+          <div className="w-14" />
+          <div
+            style={{ borderColor: `${activePersona.accent}33` }}
+            className="inline-flex items-center gap-2 bg-white/95 backdrop-blur px-4 py-1.5 rounded-full shadow-sm border"
           >
-            AI
-          </span>
-        </motion.div>
-
-        {/* Animated Active Persona Mascot Stage */}
-        <div className="relative flex items-center justify-center mb-5 h-32 w-full">
-          <motion.div
-            animate={{ y: [0, -8, 0], rotate: [-6, 4, -6] }}
-            transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute left-12 top-3 w-11 h-11 rounded-full bg-[#8E6CEF] text-white flex items-center justify-center shadow-lg"
-          >
-            <Mic className="w-5 h-5" />
-          </motion.div>
-
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activePersona.id}
-              initial={{ opacity: 0, scale: 0.78, rotate: -8, y: 12 }}
-              animate={{ opacity: 1, scale: 1, rotate: 0, y: 0 }}
-              exit={{ opacity: 0, scale: 0.78, rotate: 8, y: -12 }}
-              transition={{ type: "spring", stiffness: 320, damping: 24 }}
-              style={{
-                background: `linear-gradient(135deg, ${activePersona.heroFrom}, ${activePersona.heroVia}, ${activePersona.heroTo})`,
-              }}
-              className="w-28 h-28 rounded-[2rem] flex flex-col items-center justify-center shadow-xl ring-4 ring-white/80"
-            >
-              <motion.span
-                animate={{ y: [0, -4, 0] }}
-                transition={{
-                  duration: 2.2,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                }}
-                className="text-5xl select-none drop-shadow-sm"
-              >
-                {activePersona.mascotEmoji}
-              </motion.span>
-              <span className="text-[10px] font-extrabold text-white/95 tracking-wide mt-0.5 uppercase">
-                {activePersona.mascotLabel}
-              </span>
-            </motion.div>
-          </AnimatePresence>
-
-          <motion.div
-            animate={{ y: [0, 7, 0], rotate: [4, -4, 4] }}
-            transition={{ duration: 3.8, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute right-8 bottom-2 bg-white px-3 py-1.5 rounded-full shadow-lg inline-flex items-center gap-1"
-          >
-            <Flame className="w-3.5 h-3.5 text-[#FF7E36]" />
-            <span className="text-[11px] font-extrabold text-slate-800">
-              Streak!
-            </span>
-          </motion.div>
-        </div>
-
-        {/* 4 Persona Selector Pills */}
-        <div className="w-full max-w-sm grid grid-cols-4 gap-2 mb-5">
-          {LOGIN_PERSONAS.map((p, idx) => {
-            const active = idx === activeIdx;
-            return (
-              <motion.button
-                key={p.id}
-                type="button"
-                whileTap={{ scale: 0.92 }}
-                onClick={() => handleSelectPersona(idx)}
-                style={
-                  active
-                    ? {
-                        borderColor: p.accent,
-                        backgroundColor: "#FFFFFF",
-                        boxShadow: `0 6px 18px ${p.accentSoft}`,
-                      }
-                    : undefined
-                }
-                className={`relative rounded-2xl py-2 px-1 flex flex-col items-center gap-1 border-2 transition-all duration-300 ${
-                  active
-                    ? "scale-[1.04]"
-                    : "bg-white/60 border-transparent opacity-75 hover:opacity-100"
-                }`}
-              >
-                <span className="text-xl leading-none">{p.mascotEmoji}</span>
-                <span className="text-[10px] font-extrabold text-slate-700 truncate max-w-full">
-                  {p.mascotLabel}
-                </span>
-              </motion.button>
-            );
-          })}
-        </div>
-
-        <motion.h1
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-2xl font-extrabold tracking-tight leading-tight text-[#1E293B]"
-        >
-          Catat keuangan jadi
-          <br />
-          <span
-            style={{ color: activePersona.accent }}
-            className="transition-colors duration-500"
-          >
-            seringan ngobrol.
-          </span>
-        </motion.h1>
-
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={activePersona.id}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.25 }}
-            className="text-xs text-slate-500 mt-2 max-w-[290px] leading-relaxed"
-          >
-            {activePersona.tagline}
-          </motion.p>
-        </AnimatePresence>
-
-        <div className="flex flex-wrap items-center justify-center gap-2 mt-4 mb-6">
-          <span className="inline-flex items-center gap-1 bg-white/90 px-3 py-1.5 rounded-full text-[11px] font-bold shadow-sm">
-            <Mic className="w-3 h-3 text-[#8E6CEF]" />
-            Catat Suara
-          </span>
-          <span className="inline-flex items-center gap-1 bg-white/90 px-3 py-1.5 rounded-full text-[11px] font-bold shadow-sm">
-            <Camera
-              className="w-3 h-3"
+            <Sparkles
+              className="w-3.5 h-3.5"
               style={{ color: activePersona.accent }}
             />
-            Scan Struk AI
-          </span>
-          <span className="inline-flex items-center gap-1 bg-white/90 px-3 py-1.5 rounded-full text-[11px] font-bold shadow-sm">
-            <Flame className="w-3 h-3 text-[#FF7E36]" />
-            Streak Harian
-          </span>
-        </div>
-      </div>
-
-      {/* Login / Signup Card */}
-      <motion.section
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ type: "spring", stiffness: 280, damping: 26 }}
-        className="relative z-10 bg-white/95 backdrop-blur-md rounded-[2rem] p-5 shadow-[0_12px_36px_rgba(30,41,59,0.08)]"
-      >
-        <div
-          style={{ backgroundColor: activePersona.bg }}
-          className="grid grid-cols-2 p-1 rounded-2xl mb-4 transition-colors duration-500"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setMode("login");
-              setError("");
-              setInfo("");
-            }}
-            className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
-              mode === "login"
-                ? "bg-white text-[#1E293B] shadow-sm"
-                : "text-slate-400"
-            }`}
-          >
-            Masuk
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("signup");
-              setError("");
-              setInfo("");
-            }}
-            className={`py-2 rounded-xl text-xs font-extrabold transition-all ${
-              mode === "signup"
-                ? "bg-white text-[#1E293B] shadow-sm"
-                : "text-slate-400"
-            }`}
-          >
-            Daftar Akun
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="relative">
-            <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-            <input
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Alamat Email"
-              required
-              style={{ backgroundColor: activePersona.bg }}
-              className="w-full rounded-2xl pl-11 pr-4 py-3.5 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300/60 transition-colors duration-500"
-            />
-          </div>
-
-          <div className="relative">
-            <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-            <input
-              type={showPassword ? "text" : "password"}
-              autoComplete={
-                mode === "login" ? "current-password" : "new-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password (min. 6 karakter)"
-              required
-              style={{ backgroundColor: activePersona.bg }}
-              className="w-full rounded-2xl pl-11 pr-11 py-3.5 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300/60 transition-colors duration-500"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label="Tampilkan password"
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            <span className="text-xs font-extrabold tracking-tight">
+              RupiTrack
+            </span>
+            <span
+              style={{
+                background: `linear-gradient(135deg, ${activePersona.heroFrom}, ${activePersona.accent})`,
+              }}
+              className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md text-white"
             >
-              {showPassword ? (
-                <EyeOff className="w-4 h-4" />
-              ) : (
-                <Eye className="w-4 h-4" />
-              )}
-            </button>
+              AI
+            </span>
           </div>
 
-          {error && (
-            <p className="text-xs font-semibold text-rose-500 bg-rose-50 px-3.5 py-2.5 rounded-xl">
-              {error}
-            </p>
-          )}
-          {info && (
-            <p className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-3.5 py-2.5 rounded-xl">
-              {info}
-            </p>
-          )}
-
-          <motion.button
-            whileTap={{ scale: 0.98 }}
-            type="submit"
-            disabled={loading}
-            className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60 mt-1"
+          <button
+            type="button"
+            onClick={() => setAutoSlide((v) => !v)}
+            title={autoSlide ? "Jeda auto-slide" : "Jalankan auto-slide"}
+            className="w-14 flex items-center justify-end gap-1 text-[11px] font-extrabold text-slate-500 hover:text-slate-800 transition-colors"
           >
-            {loading ? (
+            {autoSlide ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Memproses...</span>
+                <Pause
+                  className="w-3 h-3"
+                  style={{ color: activePersona.accent }}
+                />
+                <span>Auto</span>
               </>
             ) : (
               <>
-                <span>
-                  {mode === "login" ? "Masuk Sekarang" : "Buat Akun Baru"}
-                </span>
-                <ArrowRight
-                  className="w-4 h-4"
-                  style={{ color: activePersona.heroFrom }}
+                <Play
+                  className="w-3 h-3"
+                  style={{ color: activePersona.accent }}
                 />
+                <span>Play</span>
               </>
             )}
-          </motion.button>
-        </form>
-      </motion.section>
+          </button>
+        </div>
 
-      <footer className="relative z-10 flex items-center justify-center gap-1.5 text-[11px] text-slate-400 mt-5">
-        <ShieldCheck className="w-3.5 h-3.5" />
-        <span>Data dompet & transaksi terenkripsi aman via Supabase.</span>
-      </footer>
+        {/* Hero Auto-Slide Mascot Stage */}
+        <HeroSlideStage
+          persona={activePersona}
+          progressKey={progressTick}
+          autoSlide={autoSlide && !loading}
+        />
+
+        {/* 4 Persona Chips */}
+        <div className="grid grid-cols-4 gap-2.5">
+          {PERSONA_LIST.map((p) => (
+            <PersonaChip
+              key={p.id}
+              persona={p}
+              active={activeId === p.id}
+              onClick={() => handleManualSelect(p.id)}
+            />
+          ))}
+        </div>
+
+        {/* Dynamic Aggressive Headline */}
+        <div className="text-center space-y-2">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`copy-${activeId}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22 }}
+            >
+              <h1 className="text-[26px] font-extrabold tracking-tight leading-[1.15]">
+                {activeCopy.headlineLead}{" "}
+                <span
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${activePersona.accent}, ${activePersona.heroTo})`,
+                  }}
+                  className="bg-clip-text text-transparent"
+                >
+                  {activeCopy.headlineAccent}
+                </span>
+              </h1>
+              <p className="text-xs text-slate-600 mt-1.5 max-w-sm mx-auto leading-relaxed">
+                {activeCopy.subline}
+              </p>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Feature Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+            {[
+              { icon: Mic, label: "Catat Suara" },
+              { icon: Camera, label: "Scan Struk AI" },
+              { icon: Flame, label: "Streak Harian" },
+            ].map(({ icon: Icon, label }) => (
+              <span
+                key={label}
+                style={{
+                  backgroundColor: `${activePersona.accentSoft}CC`,
+                  borderColor: `${activePersona.accent}2E`,
+                  color: activePersona.accentText,
+                }}
+                className="inline-flex items-center gap-1 border px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors duration-300"
+              >
+                <Icon
+                  className="w-3 h-3"
+                  style={{ color: activePersona.accent }}
+                />
+                <span>{label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Auth Card */}
+        <section
+          style={{
+            borderColor: `${activePersona.accent}29`,
+            boxShadow: `0 20px 44px -14px ${activePersona.accent}38`,
+          }}
+          className="bg-white/95 backdrop-blur rounded-[30px] p-5 border transition-all duration-300"
+        >
+          <div
+            style={{ backgroundColor: activePersona.accentSoft }}
+            className="grid grid-cols-2 p-1 rounded-2xl mb-4 transition-colors duration-300"
+          >
+            {(
+              [
+                { id: "login", label: "Masuk" },
+                { id: "register", label: "Daftar Akun" },
+              ] as const
+            ).map((tab) => {
+              const isActive = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setMode(tab.id);
+                    setErrorMsg(null);
+                  }}
+                  style={
+                    isActive
+                      ? { color: activePersona.accentText }
+                      : undefined
+                  }
+                  className={`py-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                    isActive ? "bg-white shadow-sm" : "text-slate-500"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="relative">
+              <Mail
+                className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors"
+                style={{ color: activePersona.accent }}
+              />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Alamat Email"
+                style={{
+                  backgroundColor: `${activePersona.bg}`,
+                  borderColor: `${activePersona.accent}26`,
+                }}
+                className="w-full rounded-2xl pl-10 pr-4 py-3.5 text-sm font-semibold border focus:outline-none transition-colors"
+              />
+            </div>
+
+            <div className="relative">
+              <Lock
+                className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors"
+                style={{ color: activePersona.accent }}
+              />
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password (min. 6 karakter)"
+                style={{
+                  backgroundColor: `${activePersona.bg}`,
+                  borderColor: `${activePersona.accent}26`,
+                }}
+                className="w-full rounded-2xl pl-10 pr-11 py-3.5 text-sm font-semibold border focus:outline-none transition-colors"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label="Toggle password visibility"
+                className="text-slate-400 hover:text-slate-600 absolute right-3.5 top-1/2 -translate-y-1/2"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+
+            {errorMsg && (
+              <p className="text-xs font-bold text-rose-600 bg-rose-50 px-3 py-2 rounded-xl">
+                {errorMsg}
+              </p>
+            )}
+
+            <motion.button
+              type="submit"
+              disabled={loading}
+              whileTap={{ scale: 0.98 }}
+              style={{
+                background: `linear-gradient(135deg, #0F172A 0%, ${activePersona.heroTo} 145%)`,
+                boxShadow: `0 12px 24px -8px ${activePersona.accent}88`,
+              }}
+              className="w-full py-3.5 rounded-2xl text-white text-sm font-extrabold flex items-center justify-center gap-2 hover:opacity-95 transition-all disabled:opacity-60"
+            >
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <span>
+                    {mode === "login"
+                      ? activeCopy.ctaLogin
+                      : activeCopy.ctaRegister}
+                  </span>
+                  <ArrowRight
+                    className="w-4 h-4"
+                    style={{ color: activeCopy.glowSecondary }}
+                  />
+                </>
+              )}
+            </motion.button>
+          </form>
+        </section>
+
+        {/* Trust Footer */}
+        <footer className="pt-1 flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span>Data dompet & transaksi terenkripsi aman via Supabase.</span>
+        </footer>
+      </div>
     </main>
   );
 }

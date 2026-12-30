@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,6 +12,12 @@ import {
   Flame,
 } from "lucide-react";
 import { usePersona } from "@/components/PersonaProvider";
+import {
+  DEFAULT_PERSONA,
+  PERSONAS,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 
 const NAV_ITEMS = [
   { href: "/", label: "Beranda", icon: Home },
@@ -20,13 +26,60 @@ const NAV_ITEMS = [
   { href: "/profil", label: "Profil", icon: User },
 ];
 
+function SidebarAvatar({ persona }: { persona: PersonaConfig }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <div
+      style={{
+        background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+      }}
+      className="relative overflow-hidden w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shadow-sm shrink-0"
+    >
+      {persona.avatarSrc && !imgFailed ? (
+        <img
+          src={persona.avatarSrc}
+          alt={persona.name}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <span>{persona.mascotEmoji}</span>
+      )}
+    </div>
+  );
+}
+
 export default function DesktopSidebar() {
   const pathname = usePathname();
-  const { persona } = usePersona();
+  const personaCtx = usePersona();
 
   if (pathname === "/login" || pathname?.startsWith("/auth")) {
     return null;
   }
+
+  const rawPersona = personaCtx?.persona as
+    | (Partial<PersonaConfig> & { id?: PersonaId })
+    | undefined;
+  const basePersona =
+    rawPersona?.id && rawPersona.id in PERSONAS
+      ? PERSONAS[rawPersona.id]
+      : DEFAULT_PERSONA;
+
+  const persona: PersonaConfig = {
+    ...basePersona,
+    ...rawPersona,
+    heroFrom: rawPersona?.heroFrom || basePersona.heroFrom,
+    heroTo: rawPersona?.heroTo || basePersona.heroTo,
+    accent: rawPersona?.accent || basePersona.accent,
+    accentSoft: rawPersona?.accentSoft || basePersona.accentSoft,
+    accentText: rawPersona?.accentText || basePersona.accentText,
+    bg: rawPersona?.bg || basePersona.bg,
+    name: rawPersona?.name || basePersona.name,
+    mascotLabel: rawPersona?.mascotLabel || basePersona.mascotLabel,
+    mascotEmoji: rawPersona?.mascotEmoji || basePersona.mascotEmoji,
+    avatarSrc: rawPersona?.avatarSrc || basePersona.avatarSrc,
+  };
 
   const triggerQuickCatat = () => {
     window.dispatchEvent(new Event("rupitrack:open-catat"));
@@ -37,14 +90,7 @@ export default function DesktopSidebar() {
       <div className="space-y-6">
         {/* Brand + Persona */}
         <div className="flex items-center gap-3 px-1">
-          <div
-            style={{
-              background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
-            }}
-            className="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shadow-sm"
-          >
-            {persona.mascotEmoji}
-          </div>
+          <SidebarAvatar persona={persona} />
           <div className="min-w-0">
             <p className="text-base font-extrabold tracking-tight text-[#1E293B]">
               RupiTrack

@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
+import { DEFAULT_PERSONA, PERSONAS } from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
 import {
   getWallets,
@@ -144,9 +145,34 @@ const cardVariants = {
   },
 };
 
+const extractDisplayName = (user: {
+  email?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+}): string => {
+  const meta = user.user_metadata ?? {};
+  const rawName =
+    (typeof meta.full_name === "string" && meta.full_name) ||
+    (typeof meta.name === "string" && meta.name) ||
+    (typeof meta.display_name === "string" && meta.display_name) ||
+    "";
+  const cleaned = rawName.trim();
+  if (cleaned) return cleaned.split(/\s+/)[0];
+
+  const emailPrefix = (user.email || "").split("@")[0] || "";
+  if (!emailPrefix) return "Kamu";
+  const token = emailPrefix.split(/[._-]/)[0] || emailPrefix;
+  return token.charAt(0).toUpperCase() + token.slice(1);
+};
+
 export default function BerandaPage() {
   const router = useRouter();
-  const { persona, isLocked } = usePersona();
+  const { personaId, persona: ctxPersona, isLocked } = usePersona();
+  const persona =
+    (personaId && personaId in PERSONAS ? PERSONAS[personaId] : ctxPersona) ??
+    DEFAULT_PERSONA;
+
+  const [displayName, setDisplayName] = useState("Kamu");
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const [hideBalance, setHideBalance] = useState(false);
   const [wallets, setWallets] = useState<WalletItem[]>([]);
@@ -190,6 +216,10 @@ export default function BerandaPage() {
   const [isVoucherOpen, setIsVoucherOpen] = useState(false);
   const [isStreakOpen, setIsStreakOpen] = useState(false);
 
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [persona.id]);
+
   const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(msg);
@@ -221,11 +251,19 @@ export default function BerandaPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [walletData, txData, streakData] = await Promise.all([
+      const supabase = createClient();
+      const [authRes, walletData, txData, streakData] = await Promise.all([
+        supabase.auth.getUser(),
         getWallets(),
         getRecentTransactions(100),
         getStreak(),
       ]);
+
+      const user = authRes?.data?.user;
+      if (user) {
+        setDisplayName(extractDisplayName(user));
+      }
+
       const safeWallets: WalletItem[] = Array.isArray(walletData)
         ? walletData.map((w) => ({
             id: String(w.id),
@@ -465,12 +503,21 @@ export default function BerandaPage() {
         <Link href="/profil" className="flex items-center gap-3">
           <div
             style={{ backgroundColor: persona.accentSoft }}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-lg shadow-sm"
+            className="relative overflow-hidden w-10 h-10 rounded-full flex items-center justify-center text-lg shadow-sm"
           >
-            {persona.mascotEmoji}
+            {persona.avatarSrc && !avatarFailed ? (
+              <img
+                src={persona.avatarSrc}
+                alt={persona.name}
+                onError={() => setAvatarFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span>{persona.mascotEmoji}</span>
+            )}
           </div>
           <h1 className="text-lg font-bold tracking-tight">
-            {persona.greetingPrefix}, Shobur!
+            {persona.greetingPrefix}, {displayName}!
           </h1>
         </Link>
         <motion.button
@@ -583,10 +630,19 @@ export default function BerandaPage() {
               style={{
                 background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
               }}
-              className="w-24 h-24 rounded-3xl flex flex-col items-center justify-center shadow-lg shrink-0 cursor-pointer"
+              className="relative overflow-hidden w-24 h-24 rounded-3xl flex flex-col items-center justify-center shadow-lg shrink-0 cursor-pointer"
             >
-              <span className="text-4xl select-none">{persona.mascotEmoji}</span>
-              <span className="text-[10px] font-extrabold text-white/95 tracking-wide mt-0.5">
+              {persona.avatarSrc && !avatarFailed ? (
+                <img
+                  src={persona.avatarSrc}
+                  alt={persona.name}
+                  onError={() => setAvatarFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-4xl select-none">{persona.mascotEmoji}</span>
+              )}
+              <span className="absolute inset-x-0 bottom-0 bg-slate-950/55 py-0.5 text-[10px] font-extrabold text-white tracking-wide">
                 {persona.mascotLabel}
               </span>
             </motion.button>
