@@ -8,6 +8,8 @@ import {
   Home,
   CalendarDays,
   Mic,
+  ScanLine,
+  Keyboard,
   Wallet,
   User,
   Plus,
@@ -45,6 +47,34 @@ interface CommitStampState {
   walletName: string;
   amount: number;
 }
+
+type CatatCycleMode = "voice" | "scan" | "manual";
+
+const CATAT_CYCLE_ORDER: CatatCycleMode[] = ["voice", "scan", "manual"];
+const CATAT_CYCLE_MS = 3000;
+const ORBIT_RADIUS = 32.5;
+const ORBIT_CIRCUMFERENCE = Number((2 * Math.PI * ORBIT_RADIUS).toFixed(1));
+
+const CYCLE_META: Record<
+  CatatCycleMode,
+  { label: string; ringColor: string; glowColor: string }
+> = {
+  voice: {
+    label: "Suara",
+    ringColor: "#F59E0B",
+    glowColor: "rgba(245, 158, 11, 0.35)",
+  },
+  scan: {
+    label: "Scan Struk",
+    ringColor: "#10B981",
+    glowColor: "rgba(16, 185, 129, 0.38)",
+  },
+  manual: {
+    label: "Manual",
+    ringColor: "#8B5CF6",
+    glowColor: "rgba(139, 92, 246, 0.38)",
+  },
+};
 
 const OPEN_CATAT_EVENT = "rupitrack:open-catat";
 
@@ -88,12 +118,34 @@ export default function BottomNav({
   const [lastSaveError, setLastSaveError] = useState<string | null>(null);
   const [isSavingTx, setIsSavingTx] = useState(false);
 
+  // Siklus ikon tombol Catat tiap 3 detik (voice -> scan -> manual)
+  const [cycleIndex, setCycleIndex] = useState(0);
+  const [tabVisible, setTabVisible] = useState(true);
+
   const deltaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stampTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHandledSignalRef = useRef<number>(0);
   const saveGuardRef = useRef(false);
   const lastDraftBySourceRef = useRef<Record<string, ParsedTransaction>>({});
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      setTabVisible(document.visibilityState === "visible");
+    };
+    onVisibilityChange();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (isLocked || isCatatOpen || isSavingTx || !tabVisible) return;
+    const intervalId = window.setInterval(() => {
+      setCycleIndex((prev) => (prev + 1) % CATAT_CYCLE_ORDER.length);
+    }, CATAT_CYCLE_MS);
+    return () => window.clearInterval(intervalId);
+  }, [isLocked, isCatatOpen, isSavingTx, tabVisible]);
 
   useEffect(() => {
     if (
@@ -259,11 +311,26 @@ export default function BottomNav({
     }
   };
 
+  const activeCycleMode = CATAT_CYCLE_ORDER[cycleIndex];
+  const activeCycleMeta = CYCLE_META[activeCycleMode];
+  const isCycleAnimating = !isLocked && !isCatatOpen && !isSavingTx && tabVisible;
+
   const projectedExpense = Math.max(0, monthlyExpense);
   const budgetPct =
     monthlyBudget > 0
       ? Math.round((projectedExpense / monthlyBudget) * 100)
       : 0;
+
+  const renderCycleIcon = (mode: CatatCycleMode) => {
+    switch (mode) {
+      case "voice":
+        return <Mic className="w-7 h-7" />;
+      case "scan":
+        return <ScanLine className="w-7 h-7" />;
+      case "manual":
+        return <Keyboard className="w-7 h-7" />;
+    }
+  };
 
   return (
     <>
@@ -340,7 +407,7 @@ export default function BottomNav({
           isLocked ? "pointer-events-none select-none" : ""
         }`}
       >
-        <div className="bg-white/95 backdrop-blur-md border-t border-slate-100 rounded-t-3xl shadow-[0_-4px_24px_rgba(30,41,59,0.06)] px-4 pb-5 pt-2.5">
+        <div className="bg-white/95 backdrop-blur-md border-t border-slate-100 rounded-t-3xl shadow-[0_-4px_24px_rgba(30,41,59,0.06)] px-2.5 pb-5 pt-2.5">
           {monthlyBudget > 0 && budgetPct >= 80 && (
             <div className="mb-2 flex items-center justify-between rounded-2xl bg-amber-50/90 border border-amber-200/80 px-3 py-1 text-[10px] font-extrabold text-amber-800">
               <span>Budget bulan ini: {budgetPct}%</span>
@@ -371,7 +438,7 @@ export default function BottomNav({
                   />
                   <span
                     style={active ? { color: activeAccent } : undefined}
-                    className={`text-[11px] font-semibold ${
+                    className={`text-[10.5px] font-semibold ${
                       active ? "" : "text-slate-400"
                     }`}
                   >
@@ -381,17 +448,17 @@ export default function BottomNav({
               );
             })}
 
-            <div className="relative flex flex-col items-center -mt-7">
+            <div className="relative flex flex-col items-center -mt-9">
               <motion.span
                 aria-hidden="true"
-                animate={{ scale: [1, 1.32, 1], opacity: [0.35, 0, 0.35] }}
+                animate={{ scale: [1, 1.24, 1], opacity: [0.28, 0, 0.28] }}
                 transition={{
                   duration: 2.6,
                   repeat: Infinity,
                   ease: "easeOut",
                 }}
-                style={{ backgroundColor: activeAccent }}
-                className="pointer-events-none absolute top-0 w-14 h-14 rounded-full"
+                style={{ backgroundColor: activeCycleMeta.ringColor }}
+                className="pointer-events-none absolute top-0 w-[72px] h-[72px] rounded-full transition-colors duration-500"
               />
 
               <AnimatePresence>
@@ -399,35 +466,100 @@ export default function BottomNav({
                   <motion.span
                     key={coinBurstKey}
                     aria-hidden="true"
-                    initial={{ scale: 0.9, opacity: 0.9 }}
-                    animate={{ scale: 1.75, opacity: 0 }}
+                    initial={{ scale: 0.92, opacity: 0.9 }}
+                    animate={{ scale: 1.65, opacity: 0 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.65, ease: "easeOut" }}
                     style={{ borderColor: persona.heroFrom }}
-                    className="pointer-events-none absolute top-0 w-14 h-14 rounded-full border-4"
+                    className="pointer-events-none absolute top-0 w-[72px] h-[72px] rounded-full border-4"
                   />
                 )}
               </AnimatePresence>
 
               <motion.button
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.88 }}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.9 }}
                 type="button"
                 disabled={isLocked || isSavingTx}
                 onClick={handleCatatPress}
-                aria-label="Catat Transaksi"
-                style={{ boxShadow: `0 0 0 4px ${persona.bg}` }}
-                className="relative w-14 h-14 rounded-full bg-[#1E293B] text-white flex items-center justify-center shadow-[0_8px_24px_rgba(30,41,59,0.3)] disabled:opacity-50"
+                aria-label={`Catat Transaksi (${activeCycleMeta.label})`}
+                style={{
+                  boxShadow: `0 0 0 5px ${persona.bg}, 0 10px 26px rgba(15, 23, 42, 0.28), 0 0 22px ${activeCycleMeta.glowColor}`,
+                }}
+                className="relative w-[72px] h-[72px] rounded-full bg-[#1E293B] text-white flex items-center justify-center disabled:opacity-50 overflow-hidden transition-shadow duration-500"
               >
-                <div className="relative flex items-center justify-center">
-                  <Mic className="w-6 h-6" />
-                  <Plus
-                    style={{ color: persona.heroFrom }}
-                    className="w-3.5 h-3.5 absolute -top-1 -right-2 stroke-[3]"
+                {/* Orbit progress ring 3 detik (72px) */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 72 72"
+                  className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
+                >
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={ORBIT_RADIUS}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.14)"
+                    strokeWidth="2.5"
                   />
+                  <motion.circle
+                    key={`${cycleIndex}-${isCycleAnimating ? "run" : "pause"}`}
+                    cx="36"
+                    cy="36"
+                    r={ORBIT_RADIUS}
+                    fill="none"
+                    stroke={activeCycleMeta.ringColor}
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeDasharray={ORBIT_CIRCUMFERENCE}
+                    initial={{ strokeDashoffset: ORBIT_CIRCUMFERENCE }}
+                    animate={{
+                      strokeDashoffset: isCycleAnimating
+                        ? 0
+                        : ORBIT_CIRCUMFERENCE,
+                    }}
+                    transition={{
+                      duration: CATAT_CYCLE_MS / 1000,
+                      ease: "linear",
+                    }}
+                  />
+                </svg>
+
+                {/* Icon bergantian tiap 3 detik dengan 3D flip + spring pop */}
+                <div className="relative flex items-center justify-center [perspective:260px]">
+                  <AnimatePresence mode="wait">
+                    <motion.span
+                      key={activeCycleMode}
+                      initial={{ opacity: 0, rotateY: -90, scale: 0.72 }}
+                      animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+                      exit={{ opacity: 0, rotateY: 90, scale: 0.72 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 26,
+                      }}
+                      className="flex items-center justify-center"
+                    >
+                      {renderCycleIcon(activeCycleMode)}
+                    </motion.span>
+                  </AnimatePresence>
+
+                  <motion.span
+                    animate={{ scale: [1, 1.15, 1] }}
+                    transition={{
+                      duration: 1.5,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                    style={{ backgroundColor: activeCycleMeta.ringColor }}
+                    className="absolute -top-2 -right-3 w-5 h-5 rounded-full border-2 border-[#1E293B] text-white flex items-center justify-center shadow-sm transition-colors duration-500"
+                  >
+                    <Plus className="w-3 h-3 stroke-[3.2]" />
+                  </motion.span>
                 </div>
               </motion.button>
-              <span className="text-[11px] font-bold text-[#1E293B] mt-1">
+
+              <span className="text-[11px] font-bold text-[#1E293B] mt-1.5">
                 {isSavingTx ? "Simpan..." : "Catat"}
               </span>
             </div>
@@ -454,7 +586,7 @@ export default function BottomNav({
                   />
                   <span
                     style={active ? { color: activeAccent } : undefined}
-                    className={`text-[11px] font-semibold ${
+                    className={`text-[10.5px] font-semibold ${
                       active ? "" : "text-slate-400"
                     }`}
                   >
