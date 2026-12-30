@@ -45,6 +45,18 @@ import {
   getWallets,
   adjustWalletBalance,
 } from "@/lib/transactions";
+import {
+  fetchGoalsWithMigration,
+  createGoalRemote,
+  updateGoalCurrentRemote,
+  deleteGoalRemote,
+  fetchBillsWithMigration,
+  createBillRemote,
+  markBillPaidRemote,
+  deleteBillRemote,
+  type SavingGoalRow,
+  type RecurringBillRow,
+} from "@/lib/plansSync";
 
 interface TxItem {
   id: string;
@@ -60,20 +72,8 @@ interface WalletItem {
   balance: number;
 }
 
-interface SavingGoal {
-  id: string;
-  title: string;
-  target: number;
-  current: number;
-}
-
-interface RecurringBill {
-  id: string;
-  name: string;
-  amount: number;
-  dueDay: number;
-  lastPaidMonth: string | null;
-}
+type SavingGoal = SavingGoalRow;
+type RecurringBill = RecurringBillRow;
 
 interface AdvisorResult {
   summary: string;
@@ -83,11 +83,11 @@ interface AdvisorResult {
 }
 
 interface CycleWindow {
-  key: string; // YYYY-MM (anchor cycle key)
+  key: string;
   label: string;
   rangeLabel: string;
-  startKey: string; // YYYY-MM-DD
-  endKey: string; // YYYY-MM-DD
+  startKey: string;
+  endKey: string;
 }
 
 interface MonthHistoryRow {
@@ -131,6 +131,29 @@ interface BillBrandMeta {
 }
 
 const CYCLE_DAY_STORAGE_KEY = "rupitrack_cashflow_cycle_day_v1";
+const GOALS_LS_KEY = "rupitrack_goals";
+const BILLS_LS_KEY = "rupitrack_bills";
+
+const formatUnknownError = (err: unknown): string => {
+  if (err instanceof Error) return `${err.name}: ${err.message}`;
+  if (err && typeof err === "object") {
+    const e = err as {
+      message?: string;
+      code?: string;
+      details?: string;
+      hint?: string;
+    };
+    const parts = [e.code, e.message, e.details, e.hint].filter(Boolean);
+    if (parts.length > 0) return parts.join(" | ");
+    try {
+      const serialized = JSON.stringify(err);
+      if (serialized && serialized !== "{}") return serialized;
+    } catch {
+      // ignore
+    }
+  }
+  return String(err ?? "Unknown error");
+};
 
 const resolveBillBrand = (name: string): BillBrandMeta => {
   const q = (name || "").toLowerCase().trim();
@@ -410,6 +433,7 @@ export default function RencanaPage() {
     avatarSrc: rawPersona?.avatarSrc || basePersona.avatarSrc,
   };
 
+  const [userId, setUserId] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<TxItem[]>([]);
   const [wallets, setWallets] = useState<WalletItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -428,18 +452,15 @@ export default function RencanaPage() {
 
   const [last7Days, setLast7Days] = useState<{ key: string; label: string }[]>([]);
 
-  // AI Advisor state
   const [advisor, setAdvisor] = useState<AdvisorResult | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
 
-  // Target Tabungan (Goals)
   const [goals, setGoals] = useState<SavingGoal[]>([]);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalTarget, setGoalTarget] = useState("");
   const [goalCurrent, setGoalCurrent] = useState("");
 
-  // Tagihan Rutin (Recurring Bills)
   const [bills, setBills] = useState<RecurringBill[]>([]);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
   const [billName, setBillName] = useState("");
@@ -464,20 +485,86 @@ export default function RencanaPage() {
     };
   }, []);
 
+  const cacheGoals = (next: SavingGoal[]) => {
+    setGoals(next);
+    try {
+      localStorage.setItem(GOALS_LS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const cacheBills = (next: RecurringBill[]) => {
+    setBills(next);
+    try {
+      localStorage.setItem(BILLS_LS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
   const loadData = useCallback(async () => {
     try {
-      const [tx, walletList] = await Promise.all([
+      const supabase = createClient();
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) {
+        console.warn("Auth check warning:", formatUnknownError(authError));
+      }
+
+      const [txRes, walletRes] = await Promise.allSettled([
         getRecentTransactions(400),
         getWallets(),
       ]);
-      setTransactions((tx as TxItem[]) || []);
-      const mappedWallets = (walletList as WalletItem[]) || [];
-      setWallets(mappedWallets);
-      if (mappedWallets.length > 0) {
-        setSelectedWalletId((prev) => prev || mappedWallets[0].id);
+
+      if (txRes.status === "fulfilled") {
+        setTransactions((txRes.value as TxItem[]) || []);
+      } else {
+        console.error("Gagal memuat transaksi:", formatUnknownError(txRes.reason));
+      }
+
+      if (walletRes.status === "fulfilled") {
+        const mappedWallets = (walletRes.value as WalletItem[]) || [];
+        setWallets(mappedWallets);
+        if (mappedWallets.length > 0) {
+          setSelectedWalletId((prev) => prev || mappedWallets[0].id);
+        }
+      } else {
+        console.error("Gagal memuat dompet:", formatUnknownError(walletRes.reason));
+      }
+
+      if (user) {
+        setUserId(user.id);
+        const [goalsRes, billsRes] = await Promise.allSettled([
+          fetchGoalsWithMigration(user.id),
+          fetchBillsWithMigration(user.id),
+        ]);
+
+        if (goalsRes.status === "fulfilled") {
+          setGoals(goalsRes.value);
+        } else {
+          console.warn(
+            "Sync saving_goals gagal (pakai cache lokal):",
+            formatUnknownError(goalsRes.reason)
+          );
+        }
+
+        if (billsRes.status === "fulfilled") {
+          setBills(billsRes.value);
+        } else {
+          console.warn(
+            "Sync recurring_bills gagal (pakai cache lokal):",
+            formatUnknownError(billsRes.reason)
+          );
+        }
+      } else {
+        setUserId(null);
       }
     } catch (err) {
-      console.error("Gagal memuat data rencana:", err);
+      console.error("Gagal memuat data rencana:", formatUnknownError(err));
     } finally {
       setLoading(false);
     }
@@ -512,32 +599,22 @@ export default function RencanaPage() {
     }
     setLast7Days(days);
 
-    loadData();
-
     try {
-      const savedGoals = localStorage.getItem("rupitrack_goals");
+      const savedGoals = localStorage.getItem(GOALS_LS_KEY);
       setGoals(savedGoals ? JSON.parse(savedGoals) : DEFAULT_GOALS);
     } catch {
       setGoals(DEFAULT_GOALS);
     }
 
     try {
-      const savedBills = localStorage.getItem("rupitrack_bills");
+      const savedBills = localStorage.getItem(BILLS_LS_KEY);
       setBills(savedBills ? JSON.parse(savedBills) : DEFAULT_BILLS);
     } catch {
       setBills(DEFAULT_BILLS);
     }
+
+    void loadData();
   }, [loadData]);
-
-  const persistGoals = (next: SavingGoal[]) => {
-    setGoals(next);
-    localStorage.setItem("rupitrack_goals", JSON.stringify(next));
-  };
-
-  const persistBills = (next: RecurringBill[]) => {
-    setBills(next);
-    localStorage.setItem("rupitrack_bills", JSON.stringify(next));
-  };
 
   const activeCycle = useMemo(() => {
     const anchor = selectedCycleKey || referenceCycleKey;
@@ -704,7 +781,7 @@ export default function RencanaPage() {
     }
   };
 
-  const handleAddGoal = (e: React.FormEvent) => {
+  const handleAddGoal = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetNum = parseThousandsId(goalTarget);
     const currentNum = parseThousandsId(goalCurrent);
@@ -712,29 +789,74 @@ export default function RencanaPage() {
       showToast("Isi nama target & nominal yang valid.");
       return;
     }
-    const next: SavingGoal[] = [
-      { id: `g-${Date.now()}`, title: goalTitle.trim(), target: targetNum, current: currentNum },
-      ...goals,
-    ];
-    persistGoals(next);
+
+    const fallbackGoal: SavingGoal = {
+      id: `g-${Date.now()}`,
+      title: goalTitle.trim(),
+      target: targetNum,
+      current: currentNum,
+    };
+
+    if (userId) {
+      try {
+        const created = await createGoalRemote(userId, {
+          title: goalTitle.trim(),
+          target: targetNum,
+          current: currentNum,
+        });
+        cacheGoals([created, ...goals]);
+        setGoalTitle("");
+        setGoalTarget("");
+        setGoalCurrent("");
+        setIsGoalModalOpen(false);
+        showToast("Target tabungan ditambahkan & tersinkron!");
+        return;
+      } catch (err) {
+        console.warn("Create goal remote gagal:", formatUnknownError(err));
+      }
+    }
+
+    cacheGoals([fallbackGoal, ...goals]);
     setGoalTitle("");
     setGoalTarget("");
     setGoalCurrent("");
     setIsGoalModalOpen(false);
-    showToast("Target tabungan ditambahkan!");
+    showToast("Target tersimpan lokal (sinkron cloud tertunda).");
   };
 
-  const handleTopUpGoal = (id: string, amount: number) => {
-    persistGoals(goals.map((g) => (g.id === id ? { ...g, current: g.current + amount } : g)));
+  const handleTopUpGoal = async (id: string, amount: number) => {
+    const targetGoal = goals.find((g) => g.id === id);
+    if (!targetGoal) return;
+    const nextCurrent = targetGoal.current + amount;
+    cacheGoals(goals.map((g) => (g.id === id ? { ...g, current: nextCurrent } : g)));
+
+    if (userId) {
+      try {
+        await updateGoalCurrentRemote(userId, id, nextCurrent);
+      } catch (err) {
+        console.warn("Update goal remote gagal:", formatUnknownError(err));
+        showToast("Update lokal berhasil, sinkron cloud gagal.");
+        return;
+      }
+    }
     showToast(`+${formatRupiah(amount)} ditambahkan ke target!`);
   };
 
-  const handleDeleteGoal = (id: string) => {
-    persistGoals(goals.filter((g) => g.id !== id));
+  const handleDeleteGoal = async (id: string) => {
+    cacheGoals(goals.filter((g) => g.id !== id));
+    if (userId) {
+      try {
+        await deleteGoalRemote(userId, id);
+      } catch (err) {
+        console.warn("Delete goal remote gagal:", formatUnknownError(err));
+        showToast("Dihapus lokal, sinkron cloud gagal.");
+        return;
+      }
+    }
     showToast("Target tabungan dihapus.");
   };
 
-  const handleAddBill = (e: React.FormEvent) => {
+  const handleAddBill = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseThousandsId(billAmount);
     const due = Math.min(31, Math.max(1, Number(billDueDay) || 1));
@@ -742,20 +864,53 @@ export default function RencanaPage() {
       showToast("Isi nama tagihan & nominal yang valid.");
       return;
     }
-    const next: RecurringBill[] = [
-      { id: `b-${Date.now()}`, name: billName.trim(), amount: amt, dueDay: due, lastPaidMonth: null },
-      ...bills,
-    ];
-    persistBills(next);
+
+    const fallbackBill: RecurringBill = {
+      id: `b-${Date.now()}`,
+      name: billName.trim(),
+      amount: amt,
+      dueDay: due,
+      lastPaidMonth: null,
+    };
+
+    if (userId) {
+      try {
+        const created = await createBillRemote(userId, {
+          name: billName.trim(),
+          amount: amt,
+          dueDay: due,
+        });
+        cacheBills([created, ...bills]);
+        setBillName("");
+        setBillAmount("");
+        setBillDueDay("15");
+        setIsBillModalOpen(false);
+        showToast("Tagihan rutin ditambahkan & tersinkron!");
+        return;
+      } catch (err) {
+        console.warn("Create bill remote gagal:", formatUnknownError(err));
+      }
+    }
+
+    cacheBills([fallbackBill, ...bills]);
     setBillName("");
     setBillAmount("");
     setBillDueDay("15");
     setIsBillModalOpen(false);
-    showToast("Tagihan rutin ditambahkan!");
+    showToast("Tagihan tersimpan lokal (sinkron cloud tertunda).");
   };
 
-  const handleDeleteBill = (id: string) => {
-    persistBills(bills.filter((b) => b.id !== id));
+  const handleDeleteBill = async (id: string) => {
+    cacheBills(bills.filter((b) => b.id !== id));
+    if (userId) {
+      try {
+        await deleteBillRemote(userId, id);
+      } catch (err) {
+        console.warn("Delete bill remote gagal:", formatUnknownError(err));
+        showToast("Dihapus lokal, sinkron cloud gagal.");
+        return;
+      }
+    }
     showToast("Tagihan rutin dihapus.");
   };
 
@@ -788,10 +943,17 @@ export default function RencanaPage() {
 
       await adjustWalletBalance(wallet.id, -payingBill.amount);
 
-      const nextBills = bills.map((b) =>
-        b.id === payingBill.id ? { ...b, lastPaidMonth: activeCycle.key } : b
+      try {
+        await markBillPaidRemote(user.id, payingBill.id, activeCycle.key);
+      } catch (syncErr) {
+        console.warn("Mark paid remote gagal:", formatUnknownError(syncErr));
+      }
+
+      cacheBills(
+        bills.map((b) =>
+          b.id === payingBill.id ? { ...b, lastPaidMonth: activeCycle.key } : b
+        )
       );
-      persistBills(nextBills);
       setPayingBill(null);
       showToast(`"${payingBill.name}" lunas & saldo dipotong!`);
       await loadData();
@@ -965,7 +1127,7 @@ export default function RencanaPage() {
         )}
       </section>
 
-      {/* History Bulanan (1 Button di Kontainer + Detail Expand) */}
+      {/* History Bulanan */}
       <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -1318,7 +1480,8 @@ export default function RencanaPage() {
         ) : (
           <div className="space-y-3">
             {goals.map((g) => {
-              const pct = Math.min(100, Math.round((g.current / g.target) * 100));
+              const pct =
+                g.target > 0 ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
               return (
                 <div key={g.id} className="rounded-2xl bg-slate-50 p-3.5 space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -1697,7 +1860,7 @@ export default function RencanaPage() {
         )}
       </AnimatePresence>
 
-      <BottomNav onTransactionSaved={() => loadData()} />
+      <BottomNav onTransactionSaved={() => void loadData()} />
     </main>
   );
 }

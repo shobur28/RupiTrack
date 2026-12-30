@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
 import NotificationBellDrawer from "@/components/NotificationBellDrawer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,14 +54,53 @@ import GamificationHud from "@/components/GamificationHud";
 import SplitBillSheet from "@/components/SplitBillSheet";
 import { playCatatSound } from "@/lib/catatSound";
 
+const BUDGET_LS_KEY = "rupitrack_monthly_budget";
+const DEFAULT_BUDGET_LIMIT = 1_000_000;
+
 const formatRupiah = (amount: number) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0,
   })
-    .format(amount)
+    .format(Number.isFinite(amount) ? amount : 0)
     .replace("Rp", "Rp ");
+
+const formatThousandsId = (raw: string) => {
+  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  if (!digits) return "";
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(
+    Number(digits)
+  );
+};
+
+const parseThousandsId = (formatted: string) => {
+  const digits = formatted.replace(/\D/g, "");
+  if (!digits) return 0;
+  const parsed = Number(digits);
+  return Number.isSafeInteger(parsed) ? parsed : 0;
+};
+
+const formatUnknownError = (err: unknown): string => {
+  if (err instanceof Error) return `${err.name}: ${err.message}`;
+  if (err && typeof err === "object") {
+    const e = err as {
+      message?: string;
+      code?: string;
+      details?: string;
+      hint?: string;
+    };
+    const parts = [e.code, e.message, e.details, e.hint].filter(Boolean);
+    if (parts.length > 0) return parts.join(" | ");
+    try {
+      const json = JSON.stringify(err);
+      if (json && json !== "{}") return json;
+    } catch {
+      // ignore
+    }
+  }
+  return String(err ?? "Unknown error");
+};
 
 const toLocalYearMonth = (date: Date) => {
   const y = date.getFullYear();
@@ -63,27 +108,37 @@ const toLocalYearMonth = (date: Date) => {
   return `${y}-${m}`;
 };
 
+const toTxYearMonth = (rawDate?: string | null) => {
+  if (!rawDate) return "";
+  const dateOnlyMatch = /^(\d{4}-\d{2})-\d{2}/.exec(rawDate.trim());
+  if (dateOnlyMatch) return dateOnlyMatch[1];
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return toLocalYearMonth(parsed);
+};
+
 function AnimatedRupiah({ value }: { value: number }) {
-  const [display, setDisplay] = useState(value);
-  const prevRef = useRef(value);
+  const safeValue = Number.isFinite(value) ? Math.round(value) : 0;
+  const [display, setDisplay] = useState(safeValue);
+  const prevRef = useRef(safeValue);
   const mountedRef = useRef(false);
 
   useEffect(() => {
     if (!mountedRef.current) {
       mountedRef.current = true;
-      prevRef.current = value;
-      setDisplay(value);
+      prevRef.current = safeValue;
+      setDisplay(safeValue);
       return;
     }
 
     const start = prevRef.current;
-    const end = value;
+    const end = safeValue;
     if (start === end) return;
 
     const duration = 450;
     const startTime = performance.now();
+    let rafId = 0;
 
-    let rafId: number;
     const step = (now: number) => {
       const progress = Math.min((now - startTime) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
@@ -96,8 +151,10 @@ function AnimatedRupiah({ value }: { value: number }) {
     };
 
     rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [value]);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [safeValue]);
 
   return <>{formatRupiah(display)}</>;
 }
@@ -195,10 +252,12 @@ export default function BerandaPage() {
   );
   const [celebrationLabel, setCelebrationLabel] = useState<string | null>(null);
 
-  // Smart Budget Alert state
-  const [budgetLimit, setBudgetLimit] = useState(1000000);
+  // Smart Budget Alert state (terformat ribuan)
+  const [budgetLimit, setBudgetLimit] = useState(DEFAULT_BUDGET_LIMIT);
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
-  const [budgetInput, setBudgetInput] = useState("1000000");
+  const [budgetInput, setBudgetInput] = useState(
+    formatThousandsId(String(DEFAULT_BUDGET_LIMIT))
+  );
 
   // Search & Filter state (See All)
   const [isSeeAllOpen, setIsSeeAllOpen] = useState(false);
@@ -207,7 +266,7 @@ export default function BerandaPage() {
     "all"
   );
 
-  // Edit Transaksi state
+  // Edit Transaksi state (terformat ribuan)
   const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null);
   const [isEditingTx, setIsEditingTx] = useState(false);
   const [editAmount, setEditAmount] = useState("");
@@ -225,14 +284,14 @@ export default function BerandaPage() {
     setAvatarFailed(false);
   }, [persona.id]);
 
+  useEffect(() => {
+    setCurrentMonthPrefix(toLocalYearMonth(new Date()));
+  }, []);
+
   const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(msg);
     toastTimerRef.current = setTimeout(() => setToast(null), 2800);
-  }, []);
-
-  useEffect(() => {
-    setCurrentMonthPrefix(toLocalYearMonth(new Date()));
   }, []);
 
   useEffect(() => {
@@ -247,83 +306,127 @@ export default function BerandaPage() {
   }, []);
 
   useEffect(() => {
-    const savedBudget = localStorage.getItem("rupitrack_monthly_budget");
-    if (savedBudget && Number(savedBudget) > 0) {
-      setBudgetLimit(Number(savedBudget));
-      setBudgetInput(savedBudget);
+    try {
+      const savedBudget = localStorage.getItem(BUDGET_LS_KEY);
+      const parsed = savedBudget ? Number(savedBudget) : 0;
+      if (Number.isFinite(parsed) && parsed > 0) {
+        const rounded = Math.round(parsed);
+        setBudgetLimit(rounded);
+        setBudgetInput(formatThousandsId(String(rounded)));
+      }
+    } catch {
+      // ignore storage errors
     }
   }, []);
 
   const loadData = useCallback(async () => {
+    setCurrentMonthPrefix(toLocalYearMonth(new Date()));
     try {
       const supabase = createClient();
-      const [authRes, walletData, txData, streakData] = await Promise.all([
+      const [authRes, walletRes, txRes, streakRes] = await Promise.allSettled([
         supabase.auth.getUser(),
         getWallets(),
         getRecentTransactions(100),
         getStreak(),
       ]);
 
-      const user = authRes?.data?.user;
-      if (user) {
-        setDisplayName(extractDisplayName(user));
+      if (authRes.status === "fulfilled") {
+        const user = authRes.value?.data?.user;
+        setDisplayName(user ? extractDisplayName(user) : "Kamu");
       }
 
-      const safeWallets: WalletItem[] = Array.isArray(walletData)
-        ? walletData.map((w) => ({
-            id: String(w.id),
-            name: String(w.name),
-            type: String((w as { type?: string }).type || "e-wallet"),
-            balance: Number(w.balance || 0),
-          }))
-        : [];
-      setWallets(safeWallets);
-      setTransactions(txData as TransactionItem[]);
-      setStreakDays(streakData?.current_streak ?? 0);
+      if (walletRes.status === "fulfilled") {
+        const walletData = walletRes.value;
+        const safeWallets: WalletItem[] = Array.isArray(walletData)
+          ? walletData.map((w) => ({
+              id: String(w.id),
+              name: String(w.name),
+              type: String((w as { type?: string }).type || "e-wallet"),
+              balance: Number(w.balance || 0),
+            }))
+          : [];
+        setWallets(safeWallets);
+      } else {
+        console.error(
+          "Gagal memuat dompet Beranda:",
+          formatUnknownError(walletRes.reason)
+        );
+      }
+
+      if (txRes.status === "fulfilled") {
+        setTransactions(
+          Array.isArray(txRes.value) ? (txRes.value as TransactionItem[]) : []
+        );
+      } else {
+        console.error(
+          "Gagal memuat transaksi Beranda:",
+          formatUnknownError(txRes.reason)
+        );
+      }
+
+      if (streakRes.status === "fulfilled") {
+        setStreakDays(streakRes.value?.current_streak ?? 0);
+      }
     } catch (err) {
-      console.error("Gagal memuat data Beranda:", err);
+      console.error("Gagal memuat data Beranda:", formatUnknownError(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  const totalBalance = wallets.reduce((acc, w) => acc + Number(w.balance), 0);
-  const voucherTxs = transactions.filter(
-    (t) => Number(t.voucher_saved ?? 0) > 0
+  const totalBalance = useMemo(
+    () => wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0),
+    [wallets]
   );
-  const voucherSaved = voucherTxs.reduce(
-    (acc, t) => acc + Number(t.voucher_saved ?? 0),
-    0
+
+  const voucherTxs = useMemo(
+    () => transactions.filter((t) => Number(t.voucher_saved ?? 0) > 0),
+    [transactions]
   );
-  const monthlyExpense = transactions
-    .filter(
-      (t) =>
-        t.type === "expense" &&
-        (!currentMonthPrefix ||
-          toLocalYearMonth(new Date(t.transaction_date || "")) ===
-            currentMonthPrefix)
-    )
-    .reduce((acc, t) => acc + Number(t.amount), 0);
 
-  const budgetPct =
-    budgetLimit > 0 ? Math.round((monthlyExpense / budgetLimit) * 100) : 0;
+  const voucherSaved = useMemo(
+    () =>
+      voucherTxs.reduce((acc, t) => acc + Number(t.voucher_saved ?? 0), 0),
+    [voucherTxs]
+  );
 
-  const latestFiveTx = transactions.slice(0, 5);
+  const monthlyExpense = useMemo(
+    () =>
+      transactions
+        .filter(
+          (t) =>
+            t.type === "expense" &&
+            (!currentMonthPrefix ||
+              toTxYearMonth(t.transaction_date) === currentMonthPrefix)
+        )
+        .reduce((acc, t) => acc + Number(t.amount || 0), 0),
+    [transactions, currentMonthPrefix]
+  );
 
-  const filteredTx = transactions.filter((t) => {
-    const matchType = filterType === "all" || t.type === filterType;
+  const budgetPct = useMemo(
+    () =>
+      budgetLimit > 0 ? Math.round((monthlyExpense / budgetLimit) * 100) : 0,
+    [monthlyExpense, budgetLimit]
+  );
+
+  const latestFiveTx = useMemo(() => transactions.slice(0, 5), [transactions]);
+
+  const filteredTx = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matchQuery =
-      !q ||
-      (t.note || "").toLowerCase().includes(q) ||
-      (t.merchant || "").toLowerCase().includes(q) ||
-      (t.categories?.name || "").toLowerCase().includes(q);
-    return matchType && matchQuery;
-  });
+    return transactions.filter((t) => {
+      const matchType = filterType === "all" || t.type === filterType;
+      const matchQuery =
+        !q ||
+        (t.note || "").toLowerCase().includes(q) ||
+        (t.merchant || "").toLowerCase().includes(q) ||
+        (t.categories?.name || "").toLowerCase().includes(q);
+      return matchType && matchQuery;
+    });
+  }, [transactions, filterType, searchQuery]);
 
   const handleMascotTap = () => {
     const tip = persona.tips[Math.floor(Math.random() * persona.tips.length)];
@@ -333,15 +436,15 @@ export default function BerandaPage() {
   const openTxDetail = (tx: TransactionItem) => {
     setSelectedTx(tx);
     setIsEditingTx(false);
-    setEditAmount(String(tx.amount));
-    setEditNote(tx.note || tx.merchant || "");
+    setEditAmount(formatThousandsId(String(Math.round(Number(tx.amount || 0)))));
+    setEditNote((tx.note || tx.merchant || "").slice(0, 120));
     setEditType(tx.type === "income" ? "income" : "expense");
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTx) return;
-    const nextAmount = Number(editAmount);
+    const nextAmount = parseThousandsId(editAmount);
     if (!nextAmount || nextAmount <= 0) {
       showToast("Nominal harus lebih dari 0.");
       return;
@@ -350,14 +453,21 @@ export default function BerandaPage() {
     setSavingEdit(true);
     try {
       const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Silakan login terlebih dahulu.");
+
+      const cleanedNote = editNote.trim().slice(0, 120);
       const { error } = await supabase
         .from("transactions")
         .update({
           amount: nextAmount,
-          note: editNote.trim() || null,
+          note: cleanedNote || null,
           type: editType,
         })
-        .eq("id", selectedTx.id);
+        .eq("id", selectedTx.id)
+        .eq("user_id", user.id);
       if (error) throw new Error(error.message);
 
       const targetWallet = selectedTx.wallet_id
@@ -369,7 +479,10 @@ export default function BerandaPage() {
             ? Number(selectedTx.amount)
             : -Number(selectedTx.amount);
         const newEffect = editType === "income" ? nextAmount : -nextAmount;
-        await adjustWalletBalance(targetWallet.id, newEffect - oldEffect);
+        const delta = newEffect - oldEffect;
+        if (delta !== 0) {
+          await adjustWalletBalance(targetWallet.id, delta);
+        }
       }
 
       setSelectedTx(null);
@@ -390,10 +503,16 @@ export default function BerandaPage() {
     setDeletingTx(true);
     try {
       const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Silakan login terlebih dahulu.");
+
       const { error } = await supabase
         .from("transactions")
         .delete()
-        .eq("id", tx.id);
+        .eq("id", tx.id)
+        .eq("user_id", user.id);
       if (error) throw new Error(error.message);
 
       const targetWallet = tx.wallet_id
@@ -419,13 +538,18 @@ export default function BerandaPage() {
 
   const handleSaveBudget = (e: React.FormEvent) => {
     e.preventDefault();
-    const val = Number(budgetInput);
+    const val = parseThousandsId(budgetInput);
     if (!val || val <= 0) {
       showToast("Masukkan batas budget yang valid.");
       return;
     }
     setBudgetLimit(val);
-    localStorage.setItem("rupitrack_monthly_budget", String(val));
+    setBudgetInput(formatThousandsId(String(val)));
+    try {
+      localStorage.setItem(BUDGET_LS_KEY, String(val));
+    } catch {
+      // ignore storage errors
+    }
     setIsBudgetModalOpen(false);
     showToast("Batas budget bulanan diperbarui!");
   };
@@ -441,13 +565,20 @@ export default function BerandaPage() {
       return;
     }
 
+    const safeAmount = Math.round(Number(payload.amount));
+    if (!Number.isFinite(safeAmount) || safeAmount <= 0) {
+      playCatatSound("error", { personaId: persona.id, streakDays });
+      showToast("Nominal split bill tidak valid.");
+      return;
+    }
+
     try {
       await saveTransaction(
         {
           type: "expense",
-          amount: payload.amount,
-          note: payload.title,
-          merchant: payload.merchant,
+          amount: safeAmount,
+          note: payload.title.trim().slice(0, 120) || "Split Bill",
+          merchant: payload.merchant?.trim().slice(0, 80),
           category: "Makanan & Minuman",
           source: "manual",
           wallet_id: wallets[0].id,
@@ -455,7 +586,7 @@ export default function BerandaPage() {
         wallets[0].id
       );
       playCatatSound("coin_drop", { personaId: persona.id, streakDays });
-      showToast(`Porsi split bill ${formatRupiah(payload.amount)} tercatat!`);
+      showToast(`Porsi split bill ${formatRupiah(safeAmount)} tercatat!`);
       triggerCelebration("Split bill tercatat & saldo tersinkron.");
       setIsSplitOpen(false);
       await loadData();
@@ -742,7 +873,7 @@ export default function BerandaPage() {
             <button
               type="button"
               onClick={() => {
-                setBudgetInput(String(budgetLimit));
+                setBudgetInput(formatThousandsId(String(budgetLimit)));
                 setIsBudgetModalOpen(true);
               }}
               className={`w-full text-left rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] active:scale-[0.98] transition-all ${
@@ -765,7 +896,7 @@ export default function BerandaPage() {
                           }
                         : undefined
                     }
-                    className={`w-11 h-11 rounded-full border-4 flex items-center justify-center text-xs font-extrabold ${
+                    className={`w-11 h-11 rounded-full border-4 flex items-center justify-center text-xs font-extrabold tabular-nums ${
                       budgetPct >= 100
                         ? "border-rose-200 border-t-rose-500 text-rose-600"
                         : budgetPct >= 80
@@ -1091,13 +1222,21 @@ export default function BerandaPage() {
                     <label className="block text-[11px] font-bold text-slate-500 mb-1 px-1">
                       Nominal (Rp)
                     </label>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      value={editAmount}
-                      onChange={(e) => setEditAmount(e.target.value)}
-                      className="w-full bg-white rounded-2xl px-4 py-3 text-lg font-extrabold shadow-sm focus:outline-none"
-                    />
+                    <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                      <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                        Rp
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={editAmount}
+                        onChange={(e) =>
+                          setEditAmount(formatThousandsId(e.target.value))
+                        }
+                        placeholder="0"
+                        className="w-full text-lg font-extrabold text-slate-800 focus:outline-none tabular-nums"
+                      />
+                    </div>
                   </div>
 
                   <div>
@@ -1106,6 +1245,7 @@ export default function BerandaPage() {
                     </label>
                     <input
                       type="text"
+                      maxLength={120}
                       value={editNote}
                       onChange={(e) => setEditNote(e.target.value)}
                       className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
@@ -1176,7 +1316,7 @@ export default function BerandaPage() {
                     <button
                       type="button"
                       disabled={deletingTx}
-                      onClick={() => handleDeleteTx(selectedTx)}
+                      onClick={() => void handleDeleteTx(selectedTx)}
                       className="py-3.5 rounded-full bg-rose-50 text-rose-600 text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {deletingTx ? (
@@ -1225,13 +1365,21 @@ export default function BerandaPage() {
                 </button>
               </div>
               <form onSubmit={handleSaveBudget} className="space-y-3">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={budgetInput}
-                  onChange={(e) => setBudgetInput(e.target.value)}
-                  className="w-full bg-white rounded-2xl px-4 py-3.5 text-xl font-extrabold shadow-sm focus:outline-none"
-                />
+                <div className="flex items-center bg-white rounded-2xl px-4 py-3.5 shadow-sm">
+                  <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={budgetInput}
+                    onChange={(e) =>
+                      setBudgetInput(formatThousandsId(e.target.value))
+                    }
+                    placeholder="0"
+                    className="w-full text-xl font-extrabold text-slate-800 focus:outline-none tabular-nums"
+                  />
+                </div>
                 <p className="text-[11px] text-slate-500 px-1">
                   Peringatan otomatis muncul di Beranda saat pengeluaran
                   mencapai <b>80%</b> dan <b>100%</b>.
@@ -1295,7 +1443,7 @@ export default function BerandaPage() {
                       <p className="text-xs font-bold truncate pr-2">
                         {t.note || t.merchant || "Transaksi"}
                       </p>
-                      <span className="text-xs font-extrabold text-[#16A34A] shrink-0">
+                      <span className="text-xs font-extrabold text-[#16A34A] shrink-0 tabular-nums">
                         +{formatRupiah(Number(t.voucher_saved ?? 0))}
                       </span>
                     </div>
@@ -1368,7 +1516,7 @@ export default function BerandaPage() {
         streakDays={streakDays}
         onTransactionSaved={() => {
           triggerCelebration("Transaksi baru tersimpan! Cek pace & quest.");
-          loadData();
+          void loadData();
         }}
       />
     </motion.main>
