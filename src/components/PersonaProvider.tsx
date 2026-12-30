@@ -2,12 +2,14 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
-  useCallback,
-  useRef,
 } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Lock, ShieldAlert, Delete, Check, LogOut } from "lucide-react";
 import {
   DEFAULT_PERSONA,
   PERSONAS,
@@ -15,232 +17,376 @@ import {
   type PersonaId,
 } from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
-import AppLockScreen from "@/components/AppLockScreen";
 import {
+  clearAppPin,
+  getLockoutRemainingSeconds,
   isPinConfigured,
-  isAppLocked,
+  isSessionUnlocked,
+  recordFailedPinAttempt,
+  resetPinAttempts,
   setAppLocked,
+  verifyAppPin,
 } from "@/lib/appLock";
 
 interface PersonaContextValue {
   personaId: PersonaId;
   persona: PersonaConfig;
   setPersona: (id: PersonaId) => Promise<void>;
-  loading: boolean;
   isLocked: boolean;
-  unlockApp: () => void;
+  lockApp: () => void;
+  unlockWithPin: (pin: string) => Promise<boolean>;
 }
 
-const PersonaContext = createContext<PersonaContextValue>({
-  personaId: DEFAULT_PERSONA.id,
-  persona: DEFAULT_PERSONA,
-  setPersona: async () => {},
-  loading: false,
-  isLocked: false,
-  unlockApp: () => {},
-});
+const PersonaContext = createContext<PersonaContextValue | null>(null);
 
-const STORAGE_KEY = "rupitrack_persona";
-
-const normalizePersonaId = (raw?: string | null): PersonaId => {
-  if (raw && raw in PERSONAS) {
-    return raw as PersonaId;
-  }
-  return DEFAULT_PERSONA.id;
-};
+const PERSONA_STORAGE_KEY = "rupitrack_persona_id";
+const BACKGROUND_GRACE_MS = 30_000;
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
   const [personaId, setPersonaId] = useState<PersonaId>(DEFAULT_PERSONA.id);
-  const [loading, setLoading] = useState(false);
+  const [pinEnabled, setPinEnabled] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const userIdRef = useRef<string | null>(null);
+  const [hiddenAt, setHiddenAt] = useState<number | null>(null);
 
-  const applyThemeVars = useCallback((cfg: PersonaConfig) => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    const heroVia =
-      (cfg as PersonaConfig & { heroVia?: string }).heroVia ?? cfg.heroTo;
-    root.style.setProperty("--rt-bg", cfg.bg);
-    root.style.setProperty("--rt-accent", cfg.accent);
-    root.style.setProperty("--rt-accent-soft", cfg.accentSoft);
-    root.style.setProperty("--rt-accent-text", cfg.accentText);
-    root.style.setProperty("--rt-hero-from", cfg.heroFrom);
-    root.style.setProperty("--rt-hero-via", heroVia);
-    root.style.setProperty("--rt-hero-to", cfg.heroTo);
-  }, []);
+  // PIN modal state
+  const [pinDigits, setPinDigits] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [lockoutSec, setLockoutSec] = useState(0);
+  const [verifying, setVerifying] = useState(false);
 
-  const syncLockState = useCallback(() => {
-    if (typeof window === "undefined") return;
-    if (!isAuthenticated) {
-      setIsLocked(false);
-      return;
+  const persona = useMemo(
+    () => (personaId in PERSONAS ? PERSONAS[personaId] : DEFAULT_PERSONA),
+    [personaId]
+  );
+
+  // Load persona & enforce cold-start / kill-app lock
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(
+        PERSONA_STORAGE_KEY
+      ) as PersonaId | null;
+      if (saved && saved in PERSONAS) {
+        setPersonaId(saved);
+      }
+    } catch {
+      // ignore storage errors
     }
-    if (isPinConfigured()) {
-      setIsLocked(isAppLocked());
+
+    const configured = isPinConfigured();
+    setPinEnabled(configured);
+    setLockoutSec(getLockoutRemainingSeconds(Date.now()));
+    if (configured) {
+      // Selalu kunci saat cold start / kill app (memori sessionUnlocked = false)
+      setAppLocked(true);
+      setIsLocked(true);
     } else {
       setIsLocked(false);
     }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    const activeCfg = PERSONAS[personaId] ?? DEFAULT_PERSONA;
-    applyThemeVars(activeCfg);
-  }, [personaId, applyThemeVars]);
-
-  useEffect(() => {
-    let active = true;
-    const supabase = createClient();
-
-    const localId =
-      typeof window !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-    const initialId = normalizePersonaId(localId);
-    setPersonaId(initialId);
-    applyThemeVars(PERSONAS[initialId] ?? DEFAULT_PERSONA);
-
-    const loadUserPersona = async () => {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (!active) return;
-
-        if (!user) {
-          userIdRef.current = null;
-          setIsAuthenticated(false);
-          setIsLocked(false);
-          setAuthChecked(true);
-          return;
-        }
-
-        userIdRef.current = user.id;
-        setIsAuthenticated(true);
-        setAuthChecked(true);
-
-        if (isPinConfigured()) {
-          setIsLocked(isAppLocked());
-        } else {
-          setIsLocked(false);
-        }
-
-        const metaPersona = user.user_metadata?.persona as string | undefined;
-        if (metaPersona && metaPersona in PERSONAS) {
-          const validId = normalizePersonaId(metaPersona);
-          setPersonaId(validId);
-          localStorage.setItem(STORAGE_KEY, validId);
-          applyThemeVars(PERSONAS[validId] ?? DEFAULT_PERSONA);
-        }
-      } catch {
-        if (active) {
-          setAuthChecked(true);
-        }
-      }
-    };
-
-    loadUserPersona();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
-      const user = session?.user ?? null;
-      if (!user) {
-        userIdRef.current = null;
-        setIsAuthenticated(false);
-        setIsLocked(false);
-      } else {
-        userIdRef.current = user.id;
-        setIsAuthenticated(true);
-        if (isPinConfigured()) {
-          setIsLocked(isAppLocked());
-        }
-      }
-    });
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        syncLockState();
-      }
-    };
-
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY) {
-        const nextId = normalizePersonaId(e.newValue);
-        setPersonaId(nextId);
-        applyThemeVars(PERSONAS[nextId] ?? DEFAULT_PERSONA);
-      }
-      if (e.key === "rupitrack_app_locked") {
-        syncLockState();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("storage", handleStorage);
-
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, [applyThemeVars, syncLockState]);
-
-  const setPersona = useCallback(
-    async (id: PersonaId) => {
-      const validId = normalizePersonaId(id);
-      const cfg = PERSONAS[validId] ?? DEFAULT_PERSONA;
-      setPersonaId(validId);
-      applyThemeVars(cfg);
-
-      if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY, validId);
-      }
-
-      if (!userIdRef.current) return;
-
-      setLoading(true);
-      try {
-        const supabase = createClient();
-        await supabase.auth.updateUser({
-          data: { persona: validId },
-        });
-      } catch (err) {
-        console.error("Gagal menyimpan persona ke Supabase:", err);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [applyThemeVars]
-  );
-
-  const unlockApp = useCallback(() => {
-    setAppLocked(false);
-    setIsLocked(false);
   }, []);
 
-  const activePersona = PERSONAS[personaId] ?? DEFAULT_PERSONA;
+  // Re-lock setelah pindah tab/background melewati grace period (30 detik)
+  useEffect(() => {
+    if (!pinEnabled) return;
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        setHiddenAt(Date.now());
+        return;
+      }
+
+      if (hiddenAt && Date.now() - hiddenAt >= BACKGROUND_GRACE_MS) {
+        setAppLocked(true);
+        setIsLocked(true);
+        setPinDigits("");
+        setPinError(null);
+      }
+      setHiddenAt(null);
+    };
+
+    const onPageHide = () => {
+      setAppLocked(true);
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [pinEnabled, hiddenAt]);
+
+  // Countdown lockout jika salah PIN berkali-kali
+  useEffect(() => {
+    if (lockoutSec <= 0) return;
+    const t = setInterval(() => {
+      const rem = getLockoutRemainingSeconds(Date.now());
+      setLockoutSec(rem);
+      if (rem <= 0) {
+        resetPinAttempts();
+        setPinError(null);
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [lockoutSec]);
+
+  const setPersona = useCallback(async (id: PersonaId) => {
+    setPersonaId(id);
+    try {
+      window.localStorage.setItem(PERSONA_STORAGE_KEY, id);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const lockApp = useCallback(() => {
+    if (!isPinConfigured()) return;
+    setPinEnabled(true);
+    setAppLocked(true);
+    setIsLocked(true);
+    setPinDigits("");
+    setPinError(null);
+  }, []);
+
+  const submitPin = useCallback(async (candidate: string): Promise<boolean> => {
+    if (!/^\d{6}$/.test(candidate)) {
+      setPinError("Masukkan 6 digit PIN.");
+      return false;
+    }
+
+    const activeLockout = getLockoutRemainingSeconds(Date.now());
+    if (activeLockout > 0) {
+      setLockoutSec(activeLockout);
+      setPinError(`Terlalu banyak percobaan. Coba lagi ${activeLockout}d.`);
+      setPinDigits("");
+      return false;
+    }
+
+    setVerifying(true);
+    setPinError(null);
+    try {
+      const ok = await verifyAppPin(candidate);
+      if (ok) {
+        resetPinAttempts();
+        setIsLocked(false);
+        setPinDigits("");
+        setLockoutSec(0);
+        return true;
+      }
+
+      const fail = recordFailedPinAttempt(Date.now());
+      if (fail.lockoutSeconds > 0) {
+        setLockoutSec(fail.lockoutSeconds);
+        setPinError(
+          `Terlalu banyak percobaan. Coba lagi ${fail.lockoutSeconds}d.`
+        );
+      } else {
+        const attemptsLeft = Math.max(0, 5 - fail.attempts);
+        setPinError(`PIN salah. Sisa percobaan: ${attemptsLeft}x.`);
+      }
+      setPinDigits("");
+      return false;
+    } finally {
+      setVerifying(false);
+    }
+  }, []);
+
+  const handleKeypadDigit = useCallback(
+    (digit: string) => {
+      if (verifying || lockoutSec > 0) return;
+      setPinError(null);
+      setPinDigits((prev) => {
+        if (prev.length >= 6) return prev;
+        const next = prev + digit;
+        if (next.length === 6) {
+          void submitPin(next);
+        }
+        return next;
+      });
+    },
+    [verifying, lockoutSec, submitPin]
+  );
+
+  const handleBackspace = useCallback(() => {
+    if (verifying) return;
+    setPinError(null);
+    setPinDigits((prev) => prev.slice(0, -1));
+  }, [verifying]);
+
+  const handleForceLogout = useCallback(async () => {
+    clearAppPin();
+    setPinEnabled(false);
+    setIsLocked(false);
+    setPinDigits("");
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      window.location.href = "/login";
+    } catch {
+      window.location.href = "/login";
+    }
+  }, []);
+
+  // Sinkronkan status PIN jika user baru saja mengaktifkan PIN di /profil
+  useEffect(() => {
+    const syncLockState = () => {
+      const configured = isPinConfigured();
+      setPinEnabled(configured);
+      setLockoutSec(getLockoutRemainingSeconds(Date.now()));
+      if (!configured) {
+        setIsLocked(false);
+        return;
+      }
+      if (!isSessionUnlocked()) {
+        setIsLocked(true);
+      }
+    };
+    const interval = setInterval(syncLockState, 1200);
+    return () => clearInterval(interval);
+  }, []);
+
+  const value = useMemo<PersonaContextValue>(
+    () => ({
+      personaId,
+      persona,
+      setPersona,
+      isLocked,
+      lockApp,
+      unlockWithPin: submitPin,
+    }),
+    [personaId, persona, setPersona, isLocked, lockApp, submitPin]
+  );
+
+  const showGate = pinEnabled && isLocked;
 
   return (
-    <PersonaContext.Provider
-      value={{
-        personaId,
-        persona: activePersona,
-        setPersona,
-        loading,
-        isLocked,
-        unlockApp,
-      }}
-    >
-      {children}
-      {authChecked && isAuthenticated && isLocked && isPinConfigured() && (
-        <AppLockScreen locked={isLocked} onUnlocked={unlockApp} />
-      )}
+    <PersonaContext.Provider value={value}>
+      <div className={showGate ? "blur-md scale-[0.99] transition-all" : ""}>
+        {children}
+      </div>
+
+      <AnimatePresence>
+        {showGate && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            style={{ backgroundColor: persona.bg }}
+            className="fixed inset-0 z-[999] flex flex-col items-center justify-between px-6 py-10 text-[#1E293B]"
+          >
+            <div className="w-full max-w-sm text-center pt-4">
+              <div
+                style={{
+                  background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                }}
+                className="w-16 h-16 rounded-3xl mx-auto mb-4 flex items-center justify-center text-white shadow-lg"
+              >
+                <Lock className="w-7 h-7" />
+              </div>
+              <h1 className="text-xl font-extrabold tracking-tight">
+                RupiTrack Terkunci
+              </h1>
+              <p className="text-xs text-slate-500 mt-1">
+                Masukkan 6 digit PIN keamanan untuk membuka aplikasi.
+              </p>
+
+              {/* 6 Dot Indicator */}
+              <div className="flex items-center justify-center gap-3 mt-7">
+                {[0, 1, 2, 3, 4, 5].map((idx) => {
+                  const filled = idx < pinDigits.length;
+                  return (
+                    <span
+                      key={idx}
+                      style={{
+                        backgroundColor: filled ? persona.accent : "#FFFFFF",
+                        borderColor: filled ? persona.accent : "#CBD5E1",
+                      }}
+                      className="w-3.5 h-3.5 rounded-full border-2 transition-all"
+                    />
+                  );
+                })}
+              </div>
+
+              {lockoutSec > 0 ? (
+                <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-700">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Terkunci sementara ({lockoutSec}s)</span>
+                </div>
+              ) : pinError ? (
+                <p className="mt-4 text-xs font-bold text-rose-600">
+                  {pinError}
+                </p>
+              ) : (
+                <p className="mt-4 text-[11px] text-slate-400">
+                  {verifying ? "Memverifikasi PIN..." : "Proteksi layar aktif"}
+                </p>
+              )}
+            </div>
+
+            {/* Numeric Keypad */}
+            <div className="w-full max-w-xs space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    disabled={verifying || lockoutSec > 0}
+                    onClick={() => handleKeypadDigit(d)}
+                    className="h-14 rounded-2xl bg-white text-lg font-extrabold text-slate-800 shadow-sm active:scale-95 transition-transform disabled:opacity-50"
+                  >
+                    {d}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={handleForceLogout}
+                  title="Keluar akun & reset PIN"
+                  className="h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center active:scale-95 transition-transform"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={verifying || lockoutSec > 0}
+                  onClick={() => handleKeypadDigit("0")}
+                  className="h-14 rounded-2xl bg-white text-lg font-extrabold text-slate-800 shadow-sm active:scale-95 transition-transform disabled:opacity-50"
+                >
+                  0
+                </button>
+
+                <button
+                  type="button"
+                  disabled={verifying || pinDigits.length === 0}
+                  onClick={handleBackspace}
+                  aria-label="Hapus digit"
+                  className="h-14 rounded-2xl bg-white text-slate-600 flex items-center justify-center shadow-sm active:scale-95 transition-transform disabled:opacity-40"
+                >
+                  <Delete className="w-5 h-5" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={verifying || lockoutSec > 0 || pinDigits.length !== 6}
+                onClick={() => void submitPin(pinDigits)}
+                className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
+              >
+                <Check className="w-4 h-4 text-[#FFC34D] stroke-[3]" />
+                <span>Buka RupiTrack</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </PersonaContext.Provider>
   );
 }
 
 export function usePersona() {
-  return useContext(PersonaContext);
+  const ctx = useContext(PersonaContext);
+  if (!ctx) {
+    throw new Error("usePersona harus digunakan di dalam PersonaProvider");
+  }
+  return ctx;
 }

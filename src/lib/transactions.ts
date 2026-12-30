@@ -138,6 +138,26 @@ export async function getStreak() {
   return data;
 }
 
+export async function adjustWalletBalance(walletId: string, delta: number) {
+  const supabase = createClient();
+  const { data: wallet, error } = await supabase
+    .from("wallets")
+    .select("balance")
+    .eq("id", walletId)
+    .single();
+
+  if (error) throw new Error(error.message);
+  if (!wallet) return;
+
+  const nextBalance = Number(wallet.balance) + Number(delta);
+  const { error: updErr } = await supabase
+    .from("wallets")
+    .update({ balance: nextBalance })
+    .eq("id", walletId);
+
+  if (updErr) throw new Error(updErr.message);
+}
+
 export async function saveTransaction(tx: ParsedTransaction, walletId: string) {
   const supabase = createClient();
   const {
@@ -190,19 +210,10 @@ export async function saveTransaction(tx: ParsedTransaction, walletId: string) {
   });
   if (txErr) throw new Error(txErr.message);
 
-  // 3. Update saldo dompet
-  const { data: wallet } = await supabase
-    .from("wallets")
-    .select("balance")
-    .eq("id", walletId)
-    .single();
-
-  if (wallet) {
+  // 3. Update saldo dompet (transfer antar dompet dikelola terpisah)
+  if (tx.type !== "transfer") {
     const delta = tx.type === "income" ? tx.amount : -tx.amount;
-    await supabase
-      .from("wallets")
-      .update({ balance: Number(wallet.balance) + delta })
-      .eq("id", walletId);
+    await adjustWalletBalance(walletId, delta);
   }
 
   // 4. Update Streak harian

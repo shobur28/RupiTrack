@@ -49,8 +49,15 @@ export default function AppLockScreen({
   const [cooldownSec, setCooldownSec] = useState(0);
 
   const syncLockState = useCallback(() => {
-    setPinEnabled(isPinConfigured());
-    setCooldownSec(getLockoutRemainingSeconds(Date.now()));
+    const enabled = isPinConfigured();
+    const remaining = getLockoutRemainingSeconds(Date.now());
+    setPinEnabled(enabled);
+    setCooldownSec(remaining);
+    if (remaining <= 0) {
+      setErrorMsg((prev) =>
+        prev && prev.includes("percobaan gagal") ? null : prev
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -109,7 +116,17 @@ export default function AppLockScreen({
 
   const submitPin = useCallback(
     async (candidate: string) => {
-      if (verifying || cooldownSec > 0) return;
+      if (verifying) return;
+      const remaining = getLockoutRemainingSeconds(Date.now());
+      if (remaining > 0) {
+        setCooldownSec(remaining);
+        setErrorMsg(
+          `Terlalu banyak percobaan gagal. Coba lagi dalam ${remaining} detik.`
+        );
+        setPinInput("");
+        return;
+      }
+
       setVerifying(true);
       try {
         const ok = await verifyAppPin(candidate);
@@ -118,6 +135,7 @@ export default function AppLockScreen({
           setAppLocked(false);
           setPinInput("");
           setErrorMsg(null);
+          setCooldownSec(0);
           onUnlocked();
         } else {
           const result = recordFailedPinAttempt(Date.now());
@@ -136,25 +154,52 @@ export default function AppLockScreen({
         setVerifying(false);
       }
     },
-    [cooldownSec, onUnlocked, verifying]
+    [onUnlocked, verifying]
   );
 
-  const handleDigit = (digit: string) => {
-    if (verifying || signingOut || cooldownSec > 0) return;
-    if (pinInput.length >= PIN_LENGTH) return;
-    const next = `${pinInput}${digit}`;
-    setPinInput(next);
-    setErrorMsg(null);
-    if (next.length === PIN_LENGTH) {
-      void submitPin(next);
-    }
-  };
+  const handleDigit = useCallback(
+    (digit: string) => {
+      if (verifying || signingOut) return;
+      if (getLockoutRemainingSeconds(Date.now()) > 0) return;
 
-  const handleBackspace = () => {
+      setPinInput((prev) => {
+        if (prev.length >= PIN_LENGTH) return prev;
+        const next = `${prev}${digit}`;
+        setErrorMsg(null);
+        if (next.length === PIN_LENGTH) {
+          void submitPin(next);
+        }
+        return next;
+      });
+    },
+    [signingOut, submitPin, verifying]
+  );
+
+  const handleBackspace = useCallback(() => {
     if (verifying || signingOut) return;
     setPinInput((prev) => prev.slice(0, -1));
     setErrorMsg(null);
-  };
+  }, [signingOut, verifying]);
+
+  useEffect(() => {
+    if (!locked || !pinEnabled) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handleDigit(e.key);
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        handleBackspace();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleBackspace, handleDigit, locked, pinEnabled]);
+
+  const isKeypadDisabled = verifying || signingOut || cooldownSec > 0;
 
   return (
     <AnimatePresence>
@@ -194,7 +239,10 @@ export default function AppLockScreen({
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold"
               >
-                <Lock className="w-3.5 h-3.5" style={{ color: persona.accent }} />
+                <Lock
+                  className="w-3.5 h-3.5"
+                  style={{ color: persona.accent }}
+                />
                 <span>{persona.mascotLabel} • Terkunci Otomatis</span>
               </div>
               <h1 className="text-xl font-extrabold tracking-tight">
@@ -243,7 +291,7 @@ export default function AppLockScreen({
                 <div className="grid grid-cols-3 gap-2.5">
                   {KEYPAD_ROWS.flat().map((key, i) => {
                     if (key === "empty") {
-                      return <div key={`empty_${i}`} className="h-13" />;
+                      return <div key={`empty_${i}`} className="h-[52px]" />;
                     }
                     if (key === "backspace") {
                       return (
@@ -251,9 +299,11 @@ export default function AppLockScreen({
                           key={key}
                           type="button"
                           onClick={handleBackspace}
-                          disabled={verifying || signingOut || pinInput.length === 0}
+                          disabled={
+                            verifying || signingOut || pinInput.length === 0
+                          }
                           aria-label="Hapus digit PIN"
-                          className="h-13 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
+                          className="h-[52px] rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
                         >
                           <Delete className="w-5 h-5" />
                         </button>
@@ -264,8 +314,8 @@ export default function AppLockScreen({
                         key={key}
                         type="button"
                         onClick={() => handleDigit(key)}
-                        disabled={verifying || signingOut || cooldownSec > 0}
-                        className="h-13 rounded-2xl bg-[#FFF8EE] hover:bg-amber-50 text-lg font-extrabold text-slate-900 shadow-[0_2px_10px_rgba(30,41,59,0.04)] active:scale-95 transition-transform disabled:opacity-40"
+                        disabled={isKeypadDisabled}
+                        className="h-[52px] rounded-2xl bg-[#FFF8EE] hover:bg-amber-50 text-lg font-extrabold text-slate-900 shadow-[0_2px_10px_rgba(30,41,59,0.04)] active:scale-95 transition-transform disabled:opacity-40"
                       >
                         {key}
                       </button>
@@ -281,7 +331,9 @@ export default function AppLockScreen({
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>
-                    {signingOut ? "Mengakhiri sesi..." : "Keluar Akun & Login Ulang"}
+                    {signingOut
+                      ? "Mengakhiri sesi..."
+                      : "Keluar Akun & Login Ulang"}
                   </span>
                 </button>
               </>
@@ -301,7 +353,9 @@ export default function AppLockScreen({
                 </button>
                 <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Aktifkan PIN 6 digit di menu Profil untuk kunci cepat</span>
+                  <span>
+                    Aktifkan PIN 6 digit di menu Profil untuk kunci cepat
+                  </span>
                 </div>
               </div>
             )}

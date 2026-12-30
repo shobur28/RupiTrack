@@ -42,6 +42,7 @@ import {
   getRecentTransactions,
   getStreak,
   saveTransaction,
+  adjustWalletBalance,
 } from "@/lib/transactions";
 import GamificationHud from "@/components/GamificationHud";
 import SplitBillSheet from "@/components/SplitBillSheet";
@@ -55,6 +56,12 @@ const formatRupiah = (amount: number) =>
   })
     .format(amount)
     .replace("Rp", "Rp ");
+
+const toLocalYearMonth = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+};
 
 function AnimatedRupiah({ value }: { value: number }) {
   const [display, setDisplay] = useState(value);
@@ -225,7 +232,7 @@ export default function BerandaPage() {
   }, []);
 
   useEffect(() => {
-    setCurrentMonthPrefix(new Date().toISOString().slice(0, 7));
+    setCurrentMonthPrefix(toLocalYearMonth(new Date()));
   }, []);
 
   useEffect(() => {
@@ -297,7 +304,8 @@ export default function BerandaPage() {
       (t) =>
         t.type === "expense" &&
         (!currentMonthPrefix ||
-          (t.transaction_date || "").startsWith(currentMonthPrefix))
+          toLocalYearMonth(new Date(t.transaction_date || "")) ===
+            currentMonthPrefix)
     )
     .reduce((acc, t) => acc + Number(t.amount), 0);
 
@@ -361,12 +369,7 @@ export default function BerandaPage() {
             ? Number(selectedTx.amount)
             : -Number(selectedTx.amount);
         const newEffect = editType === "income" ? nextAmount : -nextAmount;
-        const delta = newEffect - oldEffect;
-
-        await supabase
-          .from("wallets")
-          .update({ balance: Number(targetWallet.balance) + delta })
-          .eq("id", targetWallet.id);
+        await adjustWalletBalance(targetWallet.id, newEffect - oldEffect);
       }
 
       setSelectedTx(null);
@@ -399,10 +402,7 @@ export default function BerandaPage() {
       if (targetWallet && tx.type !== "transfer") {
         const refund =
           tx.type === "income" ? -Number(tx.amount) : Number(tx.amount);
-        await supabase
-          .from("wallets")
-          .update({ balance: Number(targetWallet.balance) + refund })
-          .eq("id", targetWallet.id);
+        await adjustWalletBalance(targetWallet.id, refund);
       }
 
       setSelectedTx(null);
@@ -534,29 +534,34 @@ export default function BerandaPage() {
             className="flex items-center justify-between mb-1"
           >
             <div className="space-y-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="text-3xl font-extrabold tracking-tight tabular-nums">
-                  {loading ? (
-                    "Rp ..."
-                  ) : hideBalance ? (
-                    "Rp •••••••"
-                  ) : (
-                    <AnimatedRupiah value={totalBalance} />
-                  )}
-                </span>
-                <motion.button
-                  whileTap={{ scale: 0.85 }}
-                  type="button"
-                  onClick={() => setHideBalance((prev) => !prev)}
-                  aria-label="Sembunyikan atau tampilkan saldo"
-                  className="text-slate-500 hover:text-slate-800 transition-colors"
-                >
-                  {hideBalance ? (
-                    <EyeOff className="w-5 h-5" />
-                  ) : (
-                    <Eye className="w-5 h-5" />
-                  )}
-                </motion.button>
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 mb-0.5">
+                  Total Saldo ({wallets.length} Dompet)
+                </p>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-3xl font-extrabold tracking-tight tabular-nums">
+                    {loading ? (
+                      "Rp ..."
+                    ) : hideBalance ? (
+                      "Rp •••••••"
+                    ) : (
+                      <AnimatedRupiah value={totalBalance} />
+                    )}
+                  </span>
+                  <motion.button
+                    whileTap={{ scale: 0.85 }}
+                    type="button"
+                    onClick={() => setHideBalance((prev) => !prev)}
+                    aria-label="Sembunyikan atau tampilkan saldo"
+                    className="text-slate-500 hover:text-slate-800 transition-colors"
+                  >
+                    {hideBalance ? (
+                      <EyeOff className="w-5 h-5" />
+                    ) : (
+                      <Eye className="w-5 h-5" />
+                    )}
+                  </motion.button>
+                </div>
               </div>
 
               <motion.button
