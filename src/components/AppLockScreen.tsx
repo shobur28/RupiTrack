@@ -3,8 +3,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Lock, Delete, ShieldCheck, AlertCircle, LogOut } from "lucide-react";
+import {
+  Lock,
+  Delete,
+  ShieldCheck,
+  AlertCircle,
+  LogOut,
+  KeyRound,
+} from "lucide-react";
 import { usePersona } from "@/components/PersonaProvider";
+import PinRecoveryModal from "@/components/PinRecoveryModal";
 import { createClient } from "@/lib/supabase";
 import {
   APP_LOCK_EVENT,
@@ -47,6 +55,7 @@ export default function AppLockScreen({
   const [verifying, setVerifying] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [isRecoveryOpen, setIsRecoveryOpen] = useState(false);
 
   const syncLockState = useCallback(() => {
     const enabled = isPinConfigured();
@@ -159,7 +168,7 @@ export default function AppLockScreen({
 
   const handleDigit = useCallback(
     (digit: string) => {
-      if (verifying || signingOut) return;
+      if (verifying || signingOut || isRecoveryOpen) return;
       if (getLockoutRemainingSeconds(Date.now()) > 0) return;
 
       setPinInput((prev) => {
@@ -172,17 +181,17 @@ export default function AppLockScreen({
         return next;
       });
     },
-    [signingOut, submitPin, verifying]
+    [isRecoveryOpen, signingOut, submitPin, verifying]
   );
 
   const handleBackspace = useCallback(() => {
-    if (verifying || signingOut) return;
+    if (verifying || signingOut || isRecoveryOpen) return;
     setPinInput((prev) => prev.slice(0, -1));
     setErrorMsg(null);
-  }, [signingOut, verifying]);
+  }, [isRecoveryOpen, signingOut, verifying]);
 
   useEffect(() => {
-    if (!locked || !pinEnabled) return;
+    if (!locked || !pinEnabled || isRecoveryOpen) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -197,9 +206,10 @@ export default function AppLockScreen({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleBackspace, handleDigit, locked, pinEnabled]);
+  }, [handleBackspace, handleDigit, isRecoveryOpen, locked, pinEnabled]);
 
-  const isKeypadDisabled = verifying || signingOut || cooldownSec > 0;
+  const isKeypadDisabled =
+    verifying || signingOut || cooldownSec > 0 || isRecoveryOpen;
 
   return (
     <AnimatePresence>
@@ -300,7 +310,10 @@ export default function AppLockScreen({
                           type="button"
                           onClick={handleBackspace}
                           disabled={
-                            verifying || signingOut || pinInput.length === 0
+                            verifying ||
+                            signingOut ||
+                            isRecoveryOpen ||
+                            pinInput.length === 0
                           }
                           aria-label="Hapus digit PIN"
                           className="h-[52px] rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
@@ -323,19 +336,34 @@ export default function AppLockScreen({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleSignOutToLogin}
-                  disabled={signingOut || verifying}
-                  className="w-full py-2.5 rounded-2xl text-xs font-bold text-slate-500 hover:bg-slate-50 flex items-center justify-center gap-1.5 disabled:opacity-50"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>
-                    {signingOut
-                      ? "Mengakhiri sesi..."
-                      : "Keluar Akun & Login Ulang"}
-                  </span>
-                </button>
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsRecoveryOpen(true)}
+                    disabled={signingOut || verifying}
+                    className="w-full py-2.5 rounded-2xl text-xs font-extrabold text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <KeyRound
+                      className="w-3.5 h-3.5"
+                      style={{ color: persona.accent }}
+                    />
+                    <span>Lupa PIN? Reset lewat akun</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSignOutToLogin}
+                    disabled={signingOut || verifying}
+                    className="w-full py-2 rounded-2xl text-xs font-bold text-slate-500 hover:bg-slate-50 flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>
+                      {signingOut
+                        ? "Mengakhiri sesi..."
+                        : "Keluar Akun & Login Ulang"}
+                    </span>
+                  </button>
+                </div>
               </>
             ) : (
               <div className="space-y-2.5">
@@ -360,6 +388,20 @@ export default function AppLockScreen({
               </div>
             )}
           </motion.div>
+
+          <PinRecoveryModal
+            open={isRecoveryOpen}
+            accentColor={persona.accent}
+            bgColor={persona.bg}
+            onClose={() => setIsRecoveryOpen(false)}
+            onRecovered={() => {
+              setPinInput("");
+              setErrorMsg(null);
+              setCooldownSec(0);
+              setPinEnabled(false);
+              onUnlocked();
+            }}
+          />
         </motion.div>
       )}
     </AnimatePresence>

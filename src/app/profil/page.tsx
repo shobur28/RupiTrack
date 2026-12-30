@@ -13,16 +13,14 @@ import {
   FileSpreadsheet,
   FileText,
   Check,
-  X,
   Loader2,
-  Lock,
-  Trash2,
   Copy,
   Palette,
   MessageSquarePlus,
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import FeedbackSheet from "@/components/FeedbackSheet";
+import PinSetupModal from "@/components/PinSetupModal";
 import { usePersona } from "@/components/PersonaProvider";
 import {
   DEFAULT_PERSONA,
@@ -34,8 +32,8 @@ import {
 import { createClient } from "@/lib/supabase";
 import { getStreak } from "@/lib/transactions";
 import {
+  APP_LOCK_EVENT,
   isPinConfigured,
-  saveAppPin,
   clearAppPin,
   setAppLocked,
 } from "@/lib/appLock";
@@ -146,6 +144,7 @@ export default function ProfilPage() {
 
   const setPersona = personaCtx?.setPersona ?? (async () => {});
 
+  const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState("Memuat...");
   const [displayName, setDisplayName] = useState("Shobur");
   const [streakDays, setStreakDays] = useState(0);
@@ -160,10 +159,6 @@ export default function ProfilPage() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
-  const [pinInput, setPinInput] = useState("");
-  const [pinError, setPinError] = useState("");
-  const [savingPin, setSavingPin] = useState(false);
-
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
 
   const showToast = (msg: string) => {
@@ -179,14 +174,13 @@ export default function ProfilPage() {
       } = await supabase.auth.getUser();
 
       if (user) {
+        setUserId(user.id);
         setUserEmail(user.email || "-");
         const metaName =
           user.user_metadata?.full_name ||
           user.email?.split("@")[0] ||
           "Pengguna";
-        setDisplayName(
-          metaName.charAt(0).toUpperCase() + metaName.slice(1)
-        );
+        setDisplayName(metaName.charAt(0).toUpperCase() + metaName.slice(1));
 
         const [streakData, countRes] = await Promise.all([
           getStreak(),
@@ -199,6 +193,7 @@ export default function ProfilPage() {
         setStreakDays(streakData?.current_streak ?? 0);
         setTxCount(countRes.count ?? 0);
       } else {
+        setUserId(null);
         setUserEmail("Belum login");
         setDisplayName("Tamu");
       }
@@ -215,7 +210,11 @@ export default function ProfilPage() {
     if (savedNotif !== null) setNotifEnabled(savedNotif === "true");
     setHasPin(isPinConfigured());
 
+    const syncPin = () => setHasPin(isPinConfigured());
+    window.addEventListener(APP_LOCK_EVENT, syncPin);
+
     loadProfileData();
+    return () => window.removeEventListener(APP_LOCK_EVENT, syncPin);
   }, [loadProfileData]);
 
   const handleSelectPersona = async (id: PersonaId, name: string) => {
@@ -516,31 +515,7 @@ export default function ProfilPage() {
     showToast(next ? "Pengingat streak aktif!" : "Pengingat streak dimatikan");
   };
 
-  const handleSavePin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinError("");
-    if (!/^\d{6}$/.test(pinInput)) {
-      setPinError("PIN wajib terdiri dari 6 digit angka.");
-      return;
-    }
-
-    setSavingPin(true);
-    try {
-      await saveAppPin(pinInput);
-      setAppLocked(false);
-      setHasPin(true);
-      setPinInput("");
-      setIsPinModalOpen(false);
-      if (sfxEnabled) playSoftBeep();
-      showToast("PIN keamanan 6 digit aktif & tersinkron!");
-    } catch {
-      setPinError("Gagal menyimpan PIN keamanan.");
-    } finally {
-      setSavingPin(false);
-    }
-  };
-
-  const handleRemovePin = () => {
+  const handleDisablePin = () => {
     clearAppPin();
     setAppLocked(false);
     setHasPin(false);
@@ -798,11 +773,7 @@ export default function ProfilPage() {
 
         <button
           type="button"
-          onClick={() => {
-            setPinError("");
-            setPinInput("");
-            setIsPinModalOpen(true);
-          }}
+          onClick={() => setIsPinModalOpen(true)}
           className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50 active:scale-[0.99] transition-all"
         >
           <div className="flex items-center gap-3">
@@ -812,7 +783,7 @@ export default function ProfilPage() {
             <div className="text-left">
               <p className="text-sm font-bold">Keamanan & PIN</p>
               <p className="text-[11px] text-slate-400">
-                {hasPin ? "PIN 6 digit aktif" : "Belum diatur"}
+                {hasPin ? "PIN 6 digit aktif • Ketuk untuk ubah" : "Belum diatur"}
               </p>
             </div>
           </div>
@@ -859,80 +830,25 @@ export default function ProfilPage() {
         <span>{loggingOut ? "Keluar..." : "Keluar Akun"}</span>
       </button>
 
-      {isPinModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4">
-          <div
-            style={{ backgroundColor: persona.bg }}
-            className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
-          >
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4" style={{ color: persona.accent }} />
-                <h2 className="text-base font-extrabold text-[#1E293B]">
-                  {hasPin ? "Ubah PIN Keamanan" : "Buat PIN Keamanan"}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsPinModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSavePin} className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1 px-1">
-                  Masukkan 6 Digit PIN
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={pinInput}
-                  onChange={(e) =>
-                    setPinInput(e.target.value.replace(/[^0-9]/g, ""))
-                  }
-                  placeholder="••••••"
-                  className="w-full bg-white rounded-2xl px-4 py-3.5 text-center text-2xl font-extrabold tracking-[0.5em] shadow-sm focus:outline-none"
-                />
-              </div>
-
-              {pinError && (
-                <p className="text-xs font-semibold text-rose-500 bg-rose-50 p-3 rounded-xl">
-                  {pinError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={savingPin}
-                className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all disabled:opacity-60"
-              >
-                {savingPin ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#FFC34D]" />
-                ) : (
-                  <Check className="w-4 h-4 text-[#FFC34D] stroke-[3]" />
-                )}
-                <span>{savingPin ? "Menyimpan..." : "Simpan PIN"}</span>
-              </button>
-
-              {hasPin && (
-                <button
-                  type="button"
-                  onClick={handleRemovePin}
-                  className="w-full py-3 rounded-full bg-rose-50 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Nonaktifkan PIN</span>
-                </button>
-              )}
-            </form>
-          </div>
-        </div>
-      )}
+      <PinSetupModal
+        open={isPinModalOpen}
+        mode={hasPin ? "change" : "create"}
+        userId={userId}
+        allowSkip={false}
+        accentColor={persona.accent}
+        bgColor={persona.bg}
+        onClose={() => setIsPinModalOpen(false)}
+        onSuccess={() => {
+          setHasPin(true);
+          if (sfxEnabled) playSoftBeep();
+          showToast(
+            hasPin
+              ? "PIN keamanan berhasil diperbarui!"
+              : "PIN keamanan 6 digit aktif & tersinkron!"
+          );
+        }}
+        onDisable={hasPin ? handleDisablePin : undefined}
+      />
 
       <FeedbackSheet
         open={isFeedbackOpen}

@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { usePersona } from "@/components/PersonaProvider";
+import PinSetupModal from "@/components/PinSetupModal";
+import { isPinConfigured, setAppLocked } from "@/lib/appLock";
+import { hasSeenPinPrompt } from "@/lib/pinOnboarding";
 import {
   DEFAULT_PERSONA,
   PERSONA_LIST,
@@ -166,9 +169,7 @@ function HeroSlideStage({
 
   return (
     <div className="relative flex flex-col items-center justify-center pt-1 pb-2">
-      {/* Container diperlebar agar badge tidak menimpa label maskot */}
       <div className="relative flex items-center justify-center w-64 h-40">
-        {/* Dynamic ambient blobs */}
         <motion.div
           key={`blob-a-${persona.id}`}
           initial={{ opacity: 0.2, scale: 0.85 }}
@@ -196,7 +197,6 @@ function HeroSlideStage({
           className="absolute right-2 bottom-0 w-36 h-36 rounded-full blur-2xl pointer-events-none"
         />
 
-        {/* Floating left mic orb — di luar frame kartu */}
         <motion.div
           animate={{ y: [-5, 5, -5], rotate: [-4, 4, -4] }}
           transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
@@ -208,7 +208,6 @@ function HeroSlideStage({
           <Mic className="w-4 h-4" />
         </motion.div>
 
-        {/* Auto-sliding 3D persona card */}
         <AnimatePresence mode="wait">
           <motion.div
             key={persona.id}
@@ -246,7 +245,6 @@ function HeroSlideStage({
           </motion.div>
         </AnimatePresence>
 
-        {/* Floating right streak pill — digeser ke luar agar tidak menimpa label */}
         <motion.div
           animate={{ y: [5, -5, 5], rotate: [2, -2, 2] }}
           transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
@@ -263,7 +261,6 @@ function HeroSlideStage({
         </motion.div>
       </div>
 
-      {/* Auto-slide progress bar */}
       <div className="w-36 h-1.5 bg-white/80 rounded-full overflow-hidden mt-2.5 shadow-inner">
         {autoSlide ? (
           <motion.div
@@ -306,6 +303,10 @@ export default function LoginPage() {
   const [autoSlide, setAutoSlide] = useState(true);
   const [progressTick, setProgressTick] = useState(0);
 
+  // Onboarding PIN setelah login/register berhasil
+  const [isPinPromptOpen, setIsPinPromptOpen] = useState(false);
+  const [authedUserId, setAuthedUserId] = useState<string | null>(null);
+
   const applyPersonaSlide = useCallback(
     async (id: PersonaId) => {
       setErrorMsg(null);
@@ -315,9 +316,8 @@ export default function LoginPage() {
     [setPersona]
   );
 
-  // Auto-slide 4 persona
   useEffect(() => {
-    if (!autoSlide || loading) return;
+    if (!autoSlide || loading || isPinPromptOpen) return;
 
     const timer = window.setInterval(() => {
       const idx = PERSONA_LIST.findIndex((p) => p.id === activeId);
@@ -327,12 +327,17 @@ export default function LoginPage() {
     }, AUTO_SLIDE_MS);
 
     return () => window.clearInterval(timer);
-  }, [autoSlide, loading, activeId, setPersona]);
+  }, [autoSlide, loading, isPinPromptOpen, activeId, setPersona]);
 
   const handleManualSelect = async (id: PersonaId) => {
     setAutoSlide(false);
     await applyPersonaSlide(id);
   };
+
+  const finishAuthRedirect = useCallback(() => {
+    router.push("/");
+    router.refresh();
+  }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -347,13 +352,15 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const supabase = createClient();
+      let signedInUserId: string | null = null;
 
       if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password,
         });
         if (error) throw error;
+        signedInUserId = data.user?.id ?? null;
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
@@ -363,14 +370,16 @@ export default function LoginPage() {
           },
         });
         if (error) throw error;
+        signedInUserId = data.user?.id ?? null;
 
         if (!data.session) {
-          const { error: signInErr } =
+          const { data: signInData, error: signInErr } =
             await supabase.auth.signInWithPassword({
               email: cleanEmail,
               password,
             });
           if (signInErr) throw signInErr;
+          signedInUserId = signInData.user?.id ?? signedInUserId;
         }
       }
 
@@ -378,8 +387,16 @@ export default function LoginPage() {
         localStorage.setItem("rupitrack_persona", activeId);
       }
 
-      router.push("/");
-      router.refresh();
+      // Tawarkan buat PIN langsung jika belum diatur di perangkat ini & belum pernah di-skip
+      if (!isPinConfigured() && !hasSeenPinPrompt(signedInUserId)) {
+        setAuthedUserId(signedInUserId);
+        setAutoSlide(false);
+        setAppLocked(false);
+        setIsPinPromptOpen(true);
+        return;
+      }
+
+      finishAuthRedirect();
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error ? err.message : "Autentikasi gagal. Coba lagi."
@@ -397,7 +414,6 @@ export default function LoginPage() {
       className="min-h-[100dvh] px-4 py-8 flex flex-col items-center justify-center text-[#1E293B] transition-all duration-500"
     >
       <div className="w-full max-w-md space-y-5">
-        {/* Top Brand + Auto-slide toggle */}
         <div className="flex items-center justify-between">
           <div className="w-14" />
           <div
@@ -447,14 +463,12 @@ export default function LoginPage() {
           </button>
         </div>
 
-        {/* Hero Auto-Slide Mascot Stage */}
         <HeroSlideStage
           persona={activePersona}
           progressKey={progressTick}
-          autoSlide={autoSlide && !loading}
+          autoSlide={autoSlide && !loading && !isPinPromptOpen}
         />
 
-        {/* 4 Persona Chips */}
         <div className="grid grid-cols-4 gap-2.5">
           {PERSONA_LIST.map((p) => (
             <PersonaChip
@@ -466,7 +480,6 @@ export default function LoginPage() {
           ))}
         </div>
 
-        {/* Dynamic Aggressive Headline */}
         <div className="text-center space-y-2">
           <AnimatePresence mode="wait">
             <motion.div
@@ -493,7 +506,6 @@ export default function LoginPage() {
             </motion.div>
           </AnimatePresence>
 
-          {/* Feature Pills */}
           <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
             {[
               { icon: Mic, label: "Catat Suara" },
@@ -519,7 +531,6 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Auth Card */}
         <section
           style={{
             borderColor: `${activePersona.accent}29`,
@@ -648,12 +659,22 @@ export default function LoginPage() {
           </form>
         </section>
 
-        {/* Trust Footer */}
         <footer className="pt-1 flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span>Data dompet & transaksi terenkripsi aman via Supabase.</span>
+          <span>Privasimu prioritas. Data tersimpan aman & terenkripsi.</span>
         </footer>
       </div>
+
+      <PinSetupModal
+        open={isPinPromptOpen}
+        mode="create"
+        userId={authedUserId}
+        allowSkip
+        accentColor={activePersona.accent}
+        bgColor={activePersona.bg}
+        onClose={finishAuthRedirect}
+        onSuccess={finishAuthRedirect}
+      />
     </main>
   );
 }

@@ -4,6 +4,7 @@ import "./globals.css";
 import { PersonaProvider } from "@/components/PersonaProvider";
 import PwaRegister from "@/components/PwaRegister";
 import DesktopSidebar from "@/components/DesktopSidebar";
+import SplashScreen from "@/components/SplashScreen";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -46,6 +47,7 @@ export default function RootLayout({
       <body className="font-sans antialiased bg-slate-100 text-[#1E293B]">
         <PwaRegister />
         <PersonaProvider>
+          <SplashScreen />
           <div
             style={{ backgroundColor: "var(--rt-bg, #FFF8EE)" }}
             className="min-h-screen transition-colors duration-300"

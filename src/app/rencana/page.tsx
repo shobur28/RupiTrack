@@ -12,10 +12,8 @@ import {
   Check,
   Sparkles,
   Target,
-  BarChart3,
   Bot,
   Loader2,
-  Activity,
   CalendarClock,
   Receipt,
   CheckCircle2,
@@ -33,6 +31,7 @@ import {
   History,
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
+import CashflowAnalyticsSections from "@/components/CashflowAnalyticsSections";
 import { usePersona } from "@/components/PersonaProvider";
 import {
   DEFAULT_PERSONA,
@@ -300,7 +299,7 @@ const formatMonthTitleId = (yearMonth: string) => {
 
 const shiftYearMonth = (yearMonth: string, deltaMonths: number) => {
   const [y, m] = yearMonth.split("-").map(Number);
-  const dt = new Date((y || 2026), (m || 1) - 1 + deltaMonths, 1);
+  const dt = new Date(y || 2026, (m || 1) - 1 + deltaMonths, 1);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
 };
 
@@ -1285,95 +1284,14 @@ export default function RencanaPage() {
         )}
       </section>
 
-      {/* Chart Trend 7 Hari Terakhir */}
-      <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4" style={{ color: persona.accent }} />
-            <h2 className="text-sm font-extrabold">Trend 7 Hari Terakhir</h2>
-          </div>
-          <div className="flex items-center gap-2.5 text-[10px] font-bold text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Masuk
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: persona.accent }} />
-              Keluar
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
-          {chartData.items.map((item) => {
-            const incPct =
-              item.income > 0 ? Math.max(12, Math.round((item.income / chartData.maxVal) * 100)) : 4;
-            const expPct =
-              item.expense > 0 ? Math.max(12, Math.round((item.expense / chartData.maxVal) * 100)) : 4;
-            return (
-              <div key={item.key} className="flex flex-col items-center justify-end h-full gap-1.5">
-                <div className="flex items-end justify-center gap-1 w-full h-20">
-                  <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: `${incPct}%` }}
-                    transition={{ duration: 0.45 }}
-                    title={`Masuk: ${formatRupiah(item.income)}`}
-                    className={`w-2 rounded-full ${item.income > 0 ? "bg-emerald-500" : "bg-slate-100"}`}
-                  />
-                  <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: `${expPct}%` }}
-                    transition={{ duration: 0.45 }}
-                    title={`Keluar: ${formatRupiah(item.expense)}`}
-                    style={item.expense > 0 ? { backgroundColor: persona.accent } : undefined}
-                    className={`w-2 rounded-full ${item.expense > 0 ? "" : "bg-slate-100"}`}
-                  />
-                </div>
-                <span className="text-[10px] font-bold text-slate-400">{item.label}</span>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Top Kategori Pengeluaran */}
-      <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
-        <div className="flex items-center gap-2 mb-3">
-          <BarChart3 className="w-4 h-4" style={{ color: persona.accent }} />
-          <h2 className="text-sm font-extrabold">Top Kategori Pengeluaran</h2>
-        </div>
-
-        {loading ? (
-          <p className="text-xs text-slate-400 py-4 text-center">Menghitung kategori...</p>
-        ) : topCategories.length === 0 ? (
-          <p className="text-xs text-slate-400 py-4 text-center">
-            Belum ada pengeluaran pada periode ini.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {topCategories.map((cat) => (
-              <div key={cat.name}>
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="font-bold text-slate-700">{cat.name}</span>
-                  <span className="font-extrabold tabular-nums text-slate-800">
-                    {formatRupiah(cat.amount)}{" "}
-                    <span className="text-[10px] font-semibold text-slate-400">({cat.pct}%)</span>
-                  </span>
-                </div>
-                <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${Math.max(cat.pct, 4)}%` }}
-                    transition={{ duration: 0.5 }}
-                    style={{ backgroundColor: persona.accent }}
-                    className="h-full rounded-full"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Trend 7 Hari Terakhir & Top Kategori Pengeluaran */}
+      <CashflowAnalyticsSections
+        persona={persona}
+        loading={loading}
+        trendItems={chartData.items}
+        topCategories={topCategories}
+        formatRupiah={formatRupiah}
+      />
 
       {/* Target Tabungan */}
       <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)]">
