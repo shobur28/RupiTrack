@@ -13,8 +13,12 @@ import {
   Wallet,
   User,
   Plus,
-  Sparkles,
   AlertTriangle,
+  Check,
+  Zap,
+  Volume2,
+  VolumeX,
+  X,
 } from "lucide-react";
 import CatatSheet, { ParsedTransaction } from "@/components/CatatSheet";
 import CashflowDeltaFlight, {
@@ -43,15 +47,19 @@ interface BottomNavProps {
 }
 
 interface CommitStampState {
+  id: number;
   label: string;
   walletName: string;
   amount: number;
+  budgetPct: number;
+  isExpense: boolean;
 }
 
 type CatatCycleMode = "voice" | "scan" | "manual";
 
 const CATAT_CYCLE_ORDER: CatatCycleMode[] = ["voice", "scan", "manual"];
 const CATAT_CYCLE_MS = 3000;
+const COMMIT_STAMP_MS = 3000;
 const ORBIT_RADIUS = 32.5;
 const ORBIT_CIRCUMFERENCE = Number((2 * Math.PI * ORBIT_RADIUS).toFixed(1));
 
@@ -75,6 +83,13 @@ const CYCLE_META: Record<
     glowColor: "rgba(139, 92, 246, 0.38)",
   },
 };
+
+const FLOATING_COINS = [
+  { x: -64, y: -24, rotate: -22, delay: 0.05 },
+  { x: 68, y: -28, rotate: 24, delay: 0.08 },
+  { x: -54, y: 26, rotate: -14, delay: 0.12 },
+  { x: 60, y: 24, rotate: 18, delay: 0.15 },
+];
 
 const OPEN_CATAT_EVENT = "rupitrack:open-catat";
 
@@ -115,6 +130,7 @@ export default function BottomNav({
   );
   const [coinBurstKey, setCoinBurstKey] = useState<number | null>(null);
   const [commitStamp, setCommitStamp] = useState<CommitStampState | null>(null);
+  const [stampMuted, setStampMuted] = useState(false);
   const [lastSaveError, setLastSaveError] = useState<string | null>(null);
   const [isSavingTx, setIsSavingTx] = useState(false);
 
@@ -194,7 +210,7 @@ export default function BottomNav({
     setCoinBurstKey(id);
     burstTimerRef.current = setTimeout(() => {
       setCoinBurstKey(null);
-    }, 900);
+    }, 950);
   }, []);
 
   const triggerDeltaFlight = useCallback(
@@ -208,18 +224,21 @@ export default function BottomNav({
       });
       deltaTimerRef.current = setTimeout(() => {
         setDeltaFlight(null);
-      }, 1250);
+      }, 1500);
     },
     []
   );
 
-  const triggerCommitStamp = useCallback((payload: CommitStampState) => {
-    if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
-    setCommitStamp(payload);
-    stampTimerRef.current = setTimeout(() => {
-      setCommitStamp(null);
-    }, 1150);
-  }, []);
+  const triggerCommitStamp = useCallback(
+    (payload: Omit<CommitStampState, "id">) => {
+      if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
+      setCommitStamp({ ...payload, id: Date.now() });
+      stampTimerRef.current = setTimeout(() => {
+        setCommitStamp(null);
+      }, COMMIT_STAMP_MS);
+    },
+    []
+  );
 
   const navItems = [
     { label: "Beranda", href: "/", icon: Home },
@@ -280,21 +299,31 @@ export default function BottomNav({
 
       await saveTransaction(normalizedData, targetWalletId);
 
-      const walletName = targetWallet?.name || "Dompet";
-      playCatatSound("coin_drop", { personaId: persona.id, streakDays });
-      playCatatSound("save_success", { personaId: persona.id, streakDays });
+      const walletName = targetWallet?.name || "Dompet Utama";
+      const deltaType = normalizeDeltaType(normalizedData.type);
+      const isExpense = deltaType === "expense";
+      const nextExpense = isExpense
+        ? Math.max(0, monthlyExpense) + safeAmount
+        : Math.max(0, monthlyExpense);
+      const computedPct =
+        monthlyBudget > 0
+          ? Math.max(1, Math.round((nextExpense / monthlyBudget) * 100))
+          : 0;
+
+      if (!stampMuted) {
+        playCatatSound("coin_drop", { personaId: persona.id, streakDays });
+        playCatatSound("save_success", { personaId: persona.id, streakDays });
+      }
       triggerCoinBurst();
       triggerCommitStamp({
         label: normalizedData.note || normalizedData.merchant || "Transaksi",
         walletName,
         amount: safeAmount,
+        budgetPct: computedPct,
+        isExpense,
       });
 
-      triggerDeltaFlight(
-        safeAmount,
-        normalizeDeltaType(normalizedData.type),
-        walletName
-      );
+      triggerDeltaFlight(safeAmount, deltaType, walletName);
 
       delete lastDraftBySourceRef.current[sourceKey];
       onTransactionSaved?.(normalizedData);
@@ -336,39 +365,193 @@ export default function BottomNav({
     <>
       <CashflowDeltaFlight payload={deltaFlight} accent={activeAccent} />
 
-      {/* Live Commit Stamp Overlay saat transaksi sukses */}
+      {/* Warm Cream Commit Sheet (sesuai referensi Tercatat! - durasi 3 detik) */}
       <AnimatePresence>
         {commitStamp && (
           <motion.div
+            key={commitStamp.id}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setCommitStamp(null)}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 backdrop-blur-[2px] p-4"
+            transition={{ duration: 0.2 }}
+            onClick={() => {
+              if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
+              setCommitStamp(null);
+            }}
+            className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/35 backdrop-blur-[2px]"
           >
             <motion.div
-              initial={{ scale: 0.6, rotate: -7, y: 18 }}
-              animate={{ scale: 1, rotate: 0, y: 0 }}
-              exit={{ scale: 0.92, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 420, damping: 22 }}
-              className="bg-white rounded-3xl px-6 py-5 shadow-2xl border border-slate-100 max-w-xs w-full text-center space-y-2"
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 320, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              style={{ backgroundColor: persona.bg || "#FAF5E8" }}
+              className="relative w-full max-w-md rounded-t-[32px] px-5 pt-3 pb-6 shadow-[0_-14px_48px_rgba(15,23,42,0.22)] border-t border-white/80"
             >
-              <div
-                style={{ backgroundColor: activeAccent }}
-                className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto shadow-md"
-              >
-                <Sparkles className="w-6 h-6" />
+              {/* Grab handle */}
+              <div className="w-10 h-1 rounded-full bg-amber-900/20 mx-auto mb-3" />
+
+              {/* Top audio & close pills */}
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStampMuted((m) => !m)}
+                  aria-label="Toggle suara notifikasi"
+                  className="w-9 h-9 rounded-full bg-white/85 border border-amber-900/10 text-slate-600 flex items-center justify-center shadow-sm"
+                >
+                  {stampMuted ? (
+                    <VolumeX className="w-4 h-4" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
+                    setCommitStamp(null);
+                  }}
+                  aria-label="Tutup"
+                  className="w-9 h-9 rounded-full bg-white/85 border border-amber-900/10 text-slate-600 flex items-center justify-center shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <p className="text-base font-black text-slate-900">Tercatat!</p>
-              <p className="text-xs font-bold text-slate-700 truncate">
-                {commitStamp.label} · {formatRupiahCompact(commitStamp.amount)}
-              </p>
-              <span className="inline-block text-[11px] font-extrabold text-amber-700 bg-amber-50 px-3 py-1 rounded-full">
-                +15 XP · Streak Aman
-              </span>
-              <p className="text-[11px] font-semibold text-slate-400">
-                Tersimpan ke {commitStamp.walletName}
-              </p>
+
+              {/* Hero badge uang + check hijau */}
+              <div className="relative mx-auto mt-1 mb-3 w-36 h-24 flex items-center justify-center">
+                <motion.div
+                  aria-hidden="true"
+                  animate={{ scale: [1, 1.16, 1], opacity: [0.55, 0.2, 0.55] }}
+                  transition={{ duration: 2.2, repeat: Infinity }}
+                  className="absolute inset-3 rounded-full bg-amber-300/45 blur-md"
+                />
+
+                {FLOATING_COINS.map((coin, idx) => (
+                  <motion.span
+                    key={idx}
+                    aria-hidden="true"
+                    initial={{ x: 0, y: 8, scale: 0.4, opacity: 0 }}
+                    animate={{
+                      x: coin.x,
+                      y: coin.y,
+                      scale: 1,
+                      opacity: 1,
+                      rotate: coin.rotate,
+                    }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 260,
+                      damping: 18,
+                      delay: coin.delay,
+                    }}
+                    className="absolute w-6 h-6 rounded-full bg-gradient-to-br from-amber-300 to-amber-500 border-2 border-amber-100 shadow-sm flex items-center justify-center text-[10px] font-black text-amber-950"
+                  >
+                    Rp
+                  </motion.span>
+                ))}
+
+                <motion.div
+                  initial={{ scale: 0.5, rotate: -14 }}
+                  animate={{ scale: 1, rotate: -6 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 20 }}
+                  className="relative w-16 h-20 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 border-2 border-amber-300 shadow-lg flex items-center justify-center"
+                >
+                  <div className="w-10 h-12 rounded-lg border border-emerald-200/70 flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-amber-300/90 text-emerald-900 text-[10px] font-black flex items-center justify-center">
+                      Rp
+                    </span>
+                  </div>
+                </motion.div>
+
+                <motion.div
+                  initial={{ scale: 0.3, y: 12 }}
+                  animate={{ scale: 1, y: 0 }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 440,
+                    damping: 18,
+                    delay: 0.08,
+                  }}
+                  className="relative -ml-5 mt-5 w-14 h-14 rounded-[20px] bg-gradient-to-br from-emerald-400 to-emerald-600 border-[3px] border-amber-200 shadow-xl flex items-center justify-center text-white"
+                >
+                  <Check className="w-7 h-7 stroke-[3.5]" />
+                </motion.div>
+              </div>
+
+              {/* Judul & nominal */}
+              <div className="text-center">
+                <p className="text-3xl font-black tracking-tight text-emerald-600">
+                  Tercatat!
+                </p>
+                <p className="text-sm font-semibold text-slate-700 mt-1 truncate">
+                  {commitStamp.label} · {formatRupiahCompact(commitStamp.amount)}
+                </p>
+              </div>
+
+              {/* XP & Streak pill dengan bar emas */}
+              <div className="mt-4 mx-auto max-w-[260px] rounded-2xl bg-white/90 border border-amber-300/70 px-4 py-2.5 shadow-sm">
+                <div className="text-center text-xs font-extrabold text-amber-600">
+                  +15 XP · Streak Aman 🔥
+                </div>
+                <div className="mt-2 h-2 w-full rounded-full bg-amber-100 overflow-hidden">
+                  <motion.div
+                    initial={{ width: "20%" }}
+                    animate={{ width: "78%" }}
+                    transition={{ duration: 0.85, ease: "easeOut" }}
+                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
+                  />
+                </div>
+              </div>
+
+              <div className="my-4 border-t border-amber-900/10" />
+
+              {/* Wallet pill */}
+              <div className="flex justify-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-slate-200/80 px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm">
+                  <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                  <span>Tersimpan ke {commitStamp.walletName}</span>
+                </span>
+              </div>
+
+              {/* Budget bar + countdown 3 detik */}
+              {monthlyBudget > 0 && (
+                <div className="mt-3.5">
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                    <motion.div
+                      initial={{ width: "0%" }}
+                      animate={{ width: `${Math.min(100, commitStamp.budgetPct)}%` }}
+                      transition={{ duration: 0.7, ease: "easeOut" }}
+                      className="h-full rounded-full bg-emerald-500"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-center text-xs font-medium text-slate-500">
+                    Budget Bulan Ini:{" "}
+                    <span className="font-extrabold text-emerald-600">
+                      {commitStamp.budgetPct}%
+                    </span>{" "}
+                    ({commitStamp.isExpense ? "+" : ""}
+                    {formatRupiahCompact(commitStamp.amount)})
+                  </p>
+                </div>
+              )}
+
+              {/* Bottom mode dock mirror */}
+              <div className="mt-4 rounded-2xl bg-white p-1.5 shadow-sm border border-slate-100 grid grid-cols-3 gap-1 text-xs font-bold">
+                <div className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-slate-500">
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Suara</span>
+                </div>
+                <div className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-slate-500">
+                  <ScanLine className="w-3.5 h-3.5" />
+                  <span>Scan Struk</span>
+                </div>
+                <div className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1E293B] text-white shadow-sm">
+                  <Keyboard className="w-3.5 h-3.5" />
+                  <span>Manual</span>
+                </div>
+              </div>
             </motion.div>
           </motion.div>
         )}
@@ -488,7 +671,6 @@ export default function BottomNav({
                 }}
                 className="relative w-[72px] h-[72px] rounded-full bg-[#1E293B] text-white flex items-center justify-center disabled:opacity-50 overflow-hidden transition-shadow duration-500"
               >
-                {/* Orbit progress ring 3 detik (72px) */}
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 72 72"
@@ -525,7 +707,6 @@ export default function BottomNav({
                   />
                 </svg>
 
-                {/* Icon bergantian tiap 3 detik dengan 3D flip + spring pop */}
                 <div className="relative flex items-center justify-center [perspective:260px]">
                   <AnimatePresence mode="wait">
                     <motion.span
