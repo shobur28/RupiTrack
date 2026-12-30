@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
+import NotificationBellDrawer from "@/components/NotificationBellDrawer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Bell,
   Eye,
   EyeOff,
   ChevronRight,
@@ -26,7 +26,6 @@ import {
   Landmark,
   CreditCard,
   X,
-  Flame,
   Trash2,
   Loader2,
   Search,
@@ -212,7 +211,6 @@ export default function BerandaPage() {
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isVoucherOpen, setIsVoucherOpen] = useState(false);
   const [isStreakOpen, setIsStreakOpen] = useState(false);
 
@@ -520,21 +518,11 @@ export default function BerandaPage() {
             {persona.greetingPrefix}, {displayName}!
           </h1>
         </Link>
-        <motion.button
-          whileTap={{ scale: 0.9 }}
-          type="button"
-          onClick={() => setIsNotifOpen(true)}
-          aria-label="Notifikasi"
-          className="relative w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-[0_4px_20px_rgba(30,41,59,0.04)]"
-        >
-          <Bell className="w-5 h-5 text-slate-600" />
-          {streakDays > 0 && (
-            <span
-              style={{ backgroundColor: persona.accent }}
-              className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full"
-            />
-          )}
-        </motion.button>
+
+        <NotificationBellDrawer
+          transactions={transactions}
+          onOpenCatat={() => setTriggerCatat((n) => n + 1)}
+        />
       </motion.header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
@@ -1250,69 +1238,6 @@ export default function BerandaPage() {
                   Simpan Budget
                 </button>
               </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Modal Notifikasi */}
-      <AnimatePresence>
-        {isNotifOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
-            >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-extrabold">
-                  Notifikasi {persona.mascotLabel}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setIsNotifOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-2.5">
-                <div className="bg-white rounded-2xl p-3.5 shadow-sm flex items-start gap-3">
-                  <Flame className="w-5 h-5 text-[#FF7E36] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-extrabold">
-                      Streak {streakDays} Hari Aktif!
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {persona.streakDoneText}
-                    </p>
-                  </div>
-                </div>
-                <div className="bg-white rounded-2xl p-3.5 shadow-sm flex items-start gap-3">
-                  <Sparkles
-                    className="w-5 h-5 shrink-0 mt-0.5"
-                    style={{ color: persona.accent }}
-                  />
-                  <div>
-                    <p className="text-xs font-extrabold">
-                      Budget Terpakai {budgetPct}%
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {formatRupiah(monthlyExpense)} dari{" "}
-                      {formatRupiah(budgetLimit)}.
-                    </p>
-                  </div>
-                </div>
-              </div>
             </motion.div>
           </motion.div>
         )}

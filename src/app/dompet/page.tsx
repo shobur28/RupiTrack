@@ -16,6 +16,7 @@ import {
   Loader2,
   Sparkles,
   AlertCircle,
+  Search,
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
@@ -40,6 +41,18 @@ interface WalletItem {
   balance: number;
 }
 
+interface WalletBrandMeta {
+  key: string;
+  label: string;
+  category?: WalletCategory;
+  bg: string;
+  fg: string;
+  secondaryBg?: string;
+  markText: string;
+  markSize?: string;
+  ring?: string;
+}
+
 const WALLET_CATEGORIES: {
   id: WalletCategory;
   label: string;
@@ -56,6 +69,225 @@ const normalizeWalletCategory = (type?: string): WalletCategory => {
   if (t.includes("cash") || t.includes("tunai")) return "cash";
   return "e-wallet";
 };
+
+const resolveWalletBrand = (
+  name: string,
+  fallbackType?: string
+): WalletBrandMeta => {
+  const q = (name || "").toLowerCase().trim();
+
+  if (q.includes("ovo")) {
+    return {
+      key: "ovo",
+      label: "OVO",
+      category: "e-wallet",
+      bg: "#4C3494",
+      fg: "#FFFFFF",
+      secondaryBg: "#F3EEFF",
+      markText: "OVO",
+      markSize: "text-[11px] font-black tracking-tighter",
+    };
+  }
+  if (q.includes("gopay") || q.includes("go-pay")) {
+    return {
+      key: "gopay",
+      label: "GoPay",
+      category: "e-wallet",
+      bg: "#00AED6",
+      fg: "#FFFFFF",
+      secondaryBg: "#E6FAFF",
+      markText: "GP",
+      markSize: "text-xs font-black tracking-tight",
+    };
+  }
+  if (q.includes("dana")) {
+    return {
+      key: "dana",
+      label: "DANA",
+      category: "e-wallet",
+      bg: "#108EE9",
+      fg: "#FFFFFF",
+      secondaryBg: "#E8F4FF",
+      markText: "DANA",
+      markSize: "text-[10px] font-black tracking-tighter",
+    };
+  }
+  if (q.includes("shopeepay") || q.includes("spay")) {
+    return {
+      key: "shopeepay",
+      label: "ShopeePay",
+      category: "e-wallet",
+      bg: "#EE4D2D",
+      fg: "#FFFFFF",
+      secondaryBg: "#FFF0EC",
+      markText: "SPay",
+      markSize: "text-[10px] font-black tracking-tighter",
+    };
+  }
+  if (q.includes("bca")) {
+    return {
+      key: "bca",
+      label: "Bank BCA",
+      category: "bank",
+      bg: "#00529C",
+      fg: "#FFFFFF",
+      secondaryBg: "#E8F1FA",
+      markText: "BCA",
+      markSize: "text-[11px] font-black tracking-wider",
+    };
+  }
+  if (q.includes("permata")) {
+    return {
+      key: "permata",
+      label: "PermataBank",
+      category: "bank",
+      bg: "#00A651",
+      fg: "#FFFFFF",
+      secondaryBg: "#E7F9EF",
+      markText: "PM",
+      markSize: "text-xs font-black tracking-tight",
+    };
+  }
+  if (q.includes("mandiri") || q.includes("livin")) {
+    return {
+      key: "mandiri",
+      label: "Bank Mandiri",
+      category: "bank",
+      bg: "#003D79",
+      fg: "#FFBC00",
+      secondaryBg: "#E8EFF7",
+      markText: "MDR",
+      markSize: "text-[10px] font-black tracking-tight",
+    };
+  }
+  if (q.includes("bri") || q.includes("brimo")) {
+    return {
+      key: "bri",
+      label: "Bank BRI",
+      category: "bank",
+      bg: "#00529B",
+      fg: "#F37021",
+      secondaryBg: "#EAF2FA",
+      markText: "BRI",
+      markSize: "text-[11px] font-black tracking-wider",
+    };
+  }
+  if (q.includes("bni")) {
+    return {
+      key: "bni",
+      label: "Bank BNI",
+      category: "bank",
+      bg: "#006677",
+      fg: "#F15A24",
+      secondaryBg: "#E6F4F6",
+      markText: "BNI",
+      markSize: "text-[11px] font-black tracking-wider",
+    };
+  }
+  if (q.includes("jago")) {
+    return {
+      key: "jago",
+      label: "Bank Jago",
+      category: "bank",
+      bg: "#FFB800",
+      fg: "#1E293B",
+      secondaryBg: "#FFF8E1",
+      markText: "JAGO",
+      markSize: "text-[9px] font-black tracking-tighter",
+    };
+  }
+  if (q.includes("seabank")) {
+    return {
+      key: "seabank",
+      label: "SeaBank",
+      category: "bank",
+      bg: "#FF5A1F",
+      fg: "#FFFFFF",
+      secondaryBg: "#FFF0EB",
+      markText: "SEA",
+      markSize: "text-[10px] font-black tracking-wider",
+    };
+  }
+  if (q.includes("cash") || q.includes("tunai") || q.includes("dompet")) {
+    return {
+      key: "cash",
+      label: "Tunai",
+      category: "cash",
+      bg: "#0F766E",
+      fg: "#FFFFFF",
+      secondaryBg: "#E6F6F5",
+      markText: "IDR",
+      markSize: "text-[10px] font-black tracking-wider",
+    };
+  }
+
+  const cat = normalizeWalletCategory(fallbackType);
+  if (cat === "bank") {
+    return {
+      key: "bank-generic",
+      label: "Bank",
+      bg: "#1E3A8A",
+      fg: "#FFFFFF",
+      secondaryBg: "#EFF6FF",
+      markText: "BANK",
+      markSize: "text-[9px] font-black tracking-tighter",
+    };
+  }
+  if (cat === "cash") {
+    return {
+      key: "cash-generic",
+      label: "Tunai",
+      bg: "#059669",
+      fg: "#FFFFFF",
+      secondaryBg: "#ECFDF5",
+      markText: "CASH",
+      markSize: "text-[9px] font-black tracking-tighter",
+    };
+  }
+  return {
+    key: "ewallet-generic",
+    label: "E-Wallet",
+    bg: "#FF9F43",
+    fg: "#FFFFFF",
+    secondaryBg: "#FFF1D6",
+    markText: "WALLET",
+    markSize: "text-[8px] font-black tracking-tighter",
+  };
+};
+
+function WalletBrandBadge({
+  name,
+  type,
+  size = "md",
+}: {
+  name: string;
+  type?: string;
+  size?: "sm" | "md";
+}) {
+  const brand = resolveWalletBrand(name, type);
+  const dim = size === "sm" ? "w-9 h-9 rounded-xl" : "w-12 h-12 rounded-2xl";
+  const hasExplicitBrand = !brand.key.endsWith("-generic");
+
+  return (
+    <div
+      style={{ backgroundColor: brand.bg, color: brand.fg }}
+      className={`${dim} flex items-center justify-center shrink-0 shadow-sm ring-1 ring-black/5 select-none`}
+      title={brand.label}
+    >
+      {hasExplicitBrand ? (
+        <span className={brand.markSize || "text-xs font-black"}>
+          {brand.markText}
+        </span>
+      ) : normalizeWalletCategory(type) === "bank" ? (
+        <Landmark className="w-5 h-5" />
+      ) : normalizeWalletCategory(type) === "cash" ? (
+        <Banknote className="w-5 h-5" />
+      ) : (
+        <CreditCard className="w-5 h-5" />
+      )}
+    </div>
+  );
+}
 
 const formatRupiah = (amount: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -83,13 +315,6 @@ const parseThousandsId = (formatted: string) => {
   if (!digits) return 0;
   const num = Number(digits);
   return isNegative ? -num : num;
-};
-
-const getWalletIcon = (type: string) => {
-  const cat = normalizeWalletCategory(type);
-  if (cat === "bank") return Landmark;
-  if (cat === "cash") return Banknote;
-  return CreditCard;
 };
 
 const formatSupabaseWalletError = (err: unknown, fallback: string) => {
@@ -122,7 +347,7 @@ function PersonaBadge({ persona }: { persona: PersonaConfig }) {
   return (
     <div
       style={{ backgroundColor: persona.accentSoft }}
-      className="relative overflow-hidden w-9 h-9 rounded-full flex items-center justify-center text-lg shrink-0"
+      className="relative overflow-hidden w-9 h-9 rounded-full flex items-center justify-center text-lg shrink-0 ring-2 ring-white shadow-sm"
     >
       {persona.avatarSrc && !imgFailed ? (
         <img
@@ -168,6 +393,7 @@ export default function DompetPage() {
   const [activeCategory, setActiveCategory] = useState<
     "all" | WalletCategory
   >("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
@@ -284,11 +510,32 @@ export default function DompetPage() {
   }, [wallets]);
 
   const filteredWallets = useMemo(() => {
-    if (activeCategory === "all") return wallets;
-    return wallets.filter(
-      (w) => normalizeWalletCategory(w.type) === activeCategory
-    );
-  }, [wallets, activeCategory]);
+    const q = searchQuery.trim().toLowerCase();
+    return wallets
+      .filter((w) => {
+        const matchCat =
+          activeCategory === "all" ||
+          normalizeWalletCategory(w.type) === activeCategory;
+        const matchQuery = !q || w.name.toLowerCase().includes(q);
+        return matchCat && matchQuery;
+      })
+      .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0));
+  }, [wallets, activeCategory, searchQuery]);
+
+  const detectedModalBrand = useMemo(
+    () => resolveWalletBrand(wName, wType),
+    [wName, wType]
+  );
+
+  const handleWalletNameChange = (val: string) => {
+    setWName(val);
+    if (!editingWallet) {
+      const brand = resolveWalletBrand(val, wType);
+      if (brand.category) {
+        setWType(brand.category);
+      }
+    }
+  };
 
   const openAddModal = () => {
     setEditingWallet(null);
@@ -304,7 +551,9 @@ export default function DompetPage() {
     setFormError(null);
     setWName(w.name);
     setWType(normalizeWalletCategory(w.type));
-    setWBalance(formatThousandsId(String(Math.trunc(Number(w.balance || 0))), true));
+    setWBalance(
+      formatThousandsId(String(Math.trunc(Number(w.balance || 0))), true)
+    );
     setIsWalletModalOpen(true);
   };
 
@@ -524,9 +773,9 @@ export default function DompetPage() {
           type="button"
           onClick={openAddModal}
           style={{ backgroundColor: persona.accent }}
-          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-white text-xs font-extrabold shadow-sm active:scale-95 transition-transform"
+          className="inline-flex items-center gap-1 px-4 py-2 rounded-full text-white text-xs font-extrabold shadow-md active:scale-95 transition-transform"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4 stroke-[2.75]" />
           <span>Tambah</span>
         </button>
       </header>
@@ -538,32 +787,51 @@ export default function DompetPage() {
         style={{
           background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
         }}
-        className="rounded-3xl p-5 text-white shadow-md mb-4"
+        className="relative overflow-hidden rounded-3xl p-5 text-white shadow-[0_14px_34px_rgba(30,41,59,0.16)] ring-1 ring-white/25 mb-4"
       >
-        <p className="text-xs font-semibold text-white/85">
-          Total Saldo Semua Dompet
-        </p>
-        <p className="text-3xl font-extrabold tracking-tight tabular-nums mt-1">
-          {loading ? "Rp ..." : formatRupiah(totalBalance)}
-        </p>
-
-        <div className="grid grid-cols-3 gap-2 mt-3.5">
-          {WALLET_CATEGORIES.map((cat) => (
-            <div
-              key={cat.id}
-              className="bg-white/15 backdrop-blur-sm rounded-2xl px-2.5 py-2"
-            >
-              <p className="text-[10px] font-bold text-white/80 uppercase">
-                {cat.label}
-              </p>
-              <p className="text-[11px] font-extrabold tabular-nums truncate mt-0.5">
-                {formatRupiah(categoryTotals[cat.id])}
-              </p>
-            </div>
-          ))}
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/15 blur-xl" />
+        <div className="relative flex items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-white/85">
+              Total Saldo Semua Dompet
+            </p>
+            <p className="text-3xl font-black tracking-tight tabular-nums mt-1">
+              {loading ? "Rp ..." : formatRupiah(totalBalance)}
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-black/15 text-[10px] font-extrabold uppercase tracking-wide">
+            {wallets.length} Akun
+          </span>
         </div>
 
-        <div className="flex gap-2 mt-4">
+        <div className="relative grid grid-cols-3 gap-2 mt-4">
+          {WALLET_CATEGORIES.map((cat) => {
+            const pct =
+              totalBalance > 0
+                ? Math.round((categoryTotals[cat.id] / totalBalance) * 100)
+                : 0;
+            return (
+              <div
+                key={cat.id}
+                className="bg-white/15 backdrop-blur-sm rounded-2xl px-2.5 py-2 ring-1 ring-white/15"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-[10px] font-extrabold text-white/85 uppercase">
+                    {cat.label}
+                  </p>
+                  <span className="text-[9px] font-bold text-white/75 tabular-nums">
+                    {pct}%
+                  </span>
+                </div>
+                <p className="text-[11px] font-black tabular-nums truncate mt-0.5">
+                  {formatRupiah(categoryTotals[cat.id])}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="relative flex items-center gap-2 mt-4">
           <button
             type="button"
             disabled={wallets.length < 2}
@@ -571,41 +839,56 @@ export default function DompetPage() {
               setFormError(null);
               setIsTransferOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 bg-white/25 backdrop-blur-sm px-3.5 py-2 rounded-full text-xs font-bold disabled:opacity-50 active:scale-95 transition-transform"
+            className="inline-flex items-center gap-1.5 bg-[#1E293B] text-white px-4 py-2 rounded-full text-xs font-extrabold shadow-sm disabled:opacity-50 active:scale-95 transition-transform"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5" />
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[#FFC34D]" />
             <span>Transfer Antar Dompet</span>
           </button>
         </div>
       </motion.section>
 
-      {/* Filter Kategori Dompet */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 mb-3 no-scrollbar">
-        {(
-          [
-            { id: "all", label: "Semua" },
-            ...WALLET_CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
-          ] as const
-        ).map((tab) => {
-          const active = activeCategory === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveCategory(tab.id)}
-              style={
-                active
-                  ? { backgroundColor: persona.accent, color: "#FFFFFF" }
-                  : undefined
-              }
-              className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition-all ${
-                active ? "shadow-sm" : "bg-white text-slate-500"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      {/* Search + Filter Kategori Dompet */}
+      <div className="space-y-2.5 mb-3.5">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari OVO, GoPay, BCA, Permata..."
+            className="w-full bg-white rounded-2xl pl-9 pr-4 py-2.5 text-xs font-bold text-slate-800 placeholder:text-slate-400 shadow-sm ring-1 ring-slate-900/5 focus:outline-none"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          {(
+            [
+              { id: "all", label: "Semua" },
+              ...WALLET_CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
+            ] as const
+          ).map((tab) => {
+            const active = activeCategory === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveCategory(tab.id)}
+                style={
+                  active
+                    ? { backgroundColor: "#1E293B", color: "#FFFFFF" }
+                    : undefined
+                }
+                className={`px-3.5 py-1.5 rounded-full text-[11px] font-extrabold shrink-0 transition-all ${
+                  active
+                    ? "shadow-sm"
+                    : "bg-white text-slate-600 ring-1 ring-slate-900/5"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* List Dompet */}
@@ -620,12 +903,12 @@ export default function DompetPage() {
             <p className="text-xs text-slate-500">
               {wallets.length === 0
                 ? "Belum ada dompet. Tekan + Tambah untuk menambahkan akun pertamamu!"
-                : "Belum ada dompet di kategori ini."}
+                : "Tidak ada dompet yang cocok dengan filter/pencarian."}
             </p>
           </div>
         ) : (
           filteredWallets.map((w) => {
-            const Icon = getWalletIcon(w.type);
+            const brand = resolveWalletBrand(w.name, w.type);
             const cat = normalizeWalletCategory(w.type);
             const catLabel =
               WALLET_CATEGORIES.find((c) => c.id === cat)?.label || w.type;
@@ -633,33 +916,37 @@ export default function DompetPage() {
             return (
               <div
                 key={w.id}
-                className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)]"
+                style={{ borderLeftColor: brand.bg }}
+                className="bg-white rounded-3xl p-4 border-l-4 shadow-[0_8px_24px_rgba(30,41,59,0.06)] ring-1 ring-slate-900/5"
               >
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      style={{
-                        backgroundColor: persona.accentSoft,
-                        color: persona.accent,
-                      }}
-                      className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-                    >
-                      <Icon className="w-5 h-5" />
-                    </div>
+                    <WalletBrandBadge name={w.name} type={w.type} size="md" />
                     <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-slate-800 truncate">
-                        {w.name}
-                      </p>
-                      <p className="text-[11px] font-semibold text-slate-400 uppercase">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-black text-slate-900 truncate">
+                          {w.name}
+                        </p>
+                        <span
+                          style={{
+                            backgroundColor: brand.secondaryBg || persona.accentSoft,
+                            color: brand.bg,
+                          }}
+                          className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase shrink-0"
+                        >
+                          {brand.label}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-slate-400 uppercase mt-0.5">
                         {catLabel}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => openEditModal(w)}
-                      className="w-8 h-8 rounded-xl bg-slate-50 text-slate-500 flex items-center justify-center active:scale-90"
+                      className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center active:scale-90"
                       aria-label="Edit dompet"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -675,11 +962,11 @@ export default function DompetPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                  <p className="text-lg font-extrabold tabular-nums">
+                <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 gap-2">
+                  <p className="text-lg font-black tabular-nums text-slate-900">
                     {formatRupiah(Number(w.balance || 0))}
                   </p>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-1.5 shrink-0">
                     {[50000, 100000, 500000].map((nom) => (
                       <button
                         key={nom}
@@ -689,7 +976,7 @@ export default function DompetPage() {
                           backgroundColor: persona.accentSoft,
                           color: persona.accentText,
                         }}
-                        className="px-2 py-1 rounded-full text-[10px] font-bold active:scale-95 transition-transform"
+                        className="px-2.5 py-1 rounded-full text-[10px] font-extrabold active:scale-95 transition-transform"
                       >
                         +{nom >= 1000 ? `${nom / 1000}rb` : nom}
                       </button>
@@ -709,7 +996,7 @@ export default function DompetPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -721,7 +1008,7 @@ export default function DompetPage() {
             >
               <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-extrabold">
+                <h2 className="text-base font-black">
                   {editingWallet ? "Edit Dompet" : "Tambah Dompet Baru"}
                 </h2>
                 <button
@@ -732,57 +1019,93 @@ export default function DompetPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <form onSubmit={handleSaveWallet} className="space-y-3">
+              <form onSubmit={handleSaveWallet} className="space-y-3.5">
                 {formError && (
                   <div className="rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-600 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{formError}</span>
                   </div>
                 )}
-                <input
-                  type="text"
-                  value={wName}
-                  onChange={(e) => setWName(e.target.value)}
-                  placeholder="Nama dompet (misal: BCA, GoPay, Cash)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  {WALLET_CATEGORIES.map((cat) => {
-                    const selected = wType === cat.id;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setWType(cat.id)}
-                        style={
-                          selected
-                            ? { backgroundColor: persona.accent, color: "#fff" }
-                            : undefined
-                        }
-                        className={`py-2 rounded-xl text-xs font-bold uppercase ${
-                          selected ? "shadow-sm" : "bg-white text-slate-500"
-                        }`}
-                      >
-                        {cat.label}
-                      </button>
-                    );
-                  })}
+
+                {/* Live Brand Preview */}
+                <div className="flex items-center gap-3 bg-white/90 rounded-2xl px-3.5 py-2.5 ring-1 ring-slate-900/5">
+                  <WalletBrandBadge name={wName} type={wType} size="md" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-extrabold text-slate-400 uppercase">
+                      Logo Terdeteksi Otomatis
+                    </p>
+                    <p className="text-xs font-black text-slate-800 truncate">
+                      {wName.trim()
+                        ? detectedModalBrand.label
+                        : "Ketik OVO, GoPay, BCA, Permata..."}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
-                  <span className="text-sm font-extrabold text-slate-400 mr-1.5">
-                    Rp
-                  </span>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Nama Dompet / Brand
+                  </label>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    value={wBalance}
-                    onChange={(e) =>
-                      setWBalance(formatThousandsId(e.target.value, true))
-                    }
-                    placeholder="0"
-                    className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                    value={wName}
+                    onChange={(e) => handleWalletNameChange(e.target.value)}
+                    placeholder="Contoh: OVO, GoPay, BCA, Permata"
+                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Kategori Dompet
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {WALLET_CATEGORIES.map((cat) => {
+                      const selected = wType === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setWType(cat.id)}
+                          style={
+                            selected
+                              ? { backgroundColor: persona.accent, color: "#fff" }
+                              : undefined
+                          }
+                          className={`py-2.5 rounded-xl text-xs font-extrabold uppercase ${
+                            selected
+                              ? "shadow-sm"
+                              : "bg-white text-slate-500 ring-1 ring-slate-900/5"
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Saldo Awal / Saat Ini (Rp)
+                  </label>
+                  <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                      Rp
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={wBalance}
+                      onChange={(e) =>
+                        setWBalance(formatThousandsId(e.target.value, true))
+                      }
+                      placeholder="0"
+                      className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                    />
+                  </div>
+                </div>
+
                 <button
                   type="submit"
                   disabled={saving}
@@ -808,7 +1131,7 @@ export default function DompetPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -820,7 +1143,7 @@ export default function DompetPage() {
             >
               <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-extrabold">
+                <h2 className="text-base font-black">
                   Transfer Antar Dompet
                 </h2>
                 <button
@@ -831,60 +1154,83 @@ export default function DompetPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <form onSubmit={handleTransfer} className="space-y-3">
+              <form onSubmit={handleTransfer} className="space-y-3.5">
                 {formError && (
                   <div className="rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-bold text-rose-600 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{formError}</span>
                   </div>
                 )}
+
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1 px-1">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
                     Dari Dompet
                   </label>
-                  <select
-                    value={fromId}
-                    onChange={(e) => setFromId(e.target.value)}
-                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                  >
-                    {wallets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({formatRupiah(Number(w.balance || 0))})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-2.5">
+                    <WalletBrandBadge
+                      name={wallets.find((w) => w.id === fromId)?.name || ""}
+                      type={wallets.find((w) => w.id === fromId)?.type}
+                      size="sm"
+                    />
+                    <select
+                      value={fromId}
+                      onChange={(e) => setFromId(e.target.value)}
+                      className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                    >
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} ({formatRupiah(Number(w.balance || 0))})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
+
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1 px-1">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
                     Ke Dompet
                   </label>
-                  <select
-                    value={toId}
-                    onChange={(e) => setToId(e.target.value)}
-                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                  >
-                    {wallets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({formatRupiah(Number(w.balance || 0))})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-2.5">
+                    <WalletBrandBadge
+                      name={wallets.find((w) => w.id === toId)?.name || ""}
+                      type={wallets.find((w) => w.id === toId)?.type}
+                      size="sm"
+                    />
+                    <select
+                      value={toId}
+                      onChange={(e) => setToId(e.target.value)}
+                      className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                    >
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} ({formatRupiah(Number(w.balance || 0))})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
-                  <span className="text-sm font-extrabold text-slate-400 mr-1.5">
-                    Rp
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={transferAmount}
-                    onChange={(e) =>
-                      setTransferAmount(formatThousandsId(e.target.value))
-                    }
-                    placeholder="0"
-                    className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
-                  />
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Nominal Transfer (Rp)
+                  </label>
+                  <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                      Rp
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={transferAmount}
+                      onChange={(e) =>
+                        setTransferAmount(formatThousandsId(e.target.value))
+                      }
+                      placeholder="0"
+                      className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                    />
+                  </div>
                 </div>
+
                 <button
                   type="submit"
                   disabled={transferring}

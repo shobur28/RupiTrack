@@ -19,8 +19,10 @@ import {
   Trash2,
   Copy,
   Palette,
+  MessageSquarePlus,
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
+import FeedbackSheet from "@/components/FeedbackSheet";
 import { usePersona } from "@/components/PersonaProvider";
 import {
   DEFAULT_PERSONA,
@@ -161,6 +163,8 @@ export default function ProfilPage() {
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
   const [savingPin, setSavingPin] = useState(false);
+
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -735,7 +739,7 @@ export default function ProfilPage() {
 
       <section className="bg-white rounded-3xl p-2 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
         <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 pt-2 pb-1">
-          Preferensi
+          Preferensi & Bantuan
         </p>
 
         <div className="flex items-center justify-between p-3">
@@ -809,6 +813,31 @@ export default function ProfilPage() {
               <p className="text-sm font-bold">Keamanan & PIN</p>
               <p className="text-[11px] text-slate-400">
                 {hasPin ? "PIN 6 digit aktif" : "Belum diatur"}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-300" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsFeedbackOpen(true)}
+          className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50 active:scale-[0.99] transition-all"
+        >
+          <div className="flex items-center gap-3">
+            <div
+              style={{
+                backgroundColor: persona.accentSoft,
+                color: persona.accent,
+              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+            >
+              <MessageSquarePlus className="w-5 h-5" />
+            </div>
+            <div className="text-left">
+              <p className="text-sm font-bold">Kirim Masukan / Lapor Bug</p>
+              <p className="text-[11px] text-slate-400">
+                Saran fitur atau kendala aplikasi
               </p>
             </div>
           </div>
@@ -904,6 +933,15 @@ export default function ProfilPage() {
           </div>
         </div>
       )}
+
+      <FeedbackSheet
+        open={isFeedbackOpen}
+        onClose={() => setIsFeedbackOpen(false)}
+        onSubmitted={(msg) => {
+          if (sfxEnabled) playSoftBeep();
+          showToast(msg);
+        }}
+      />
 
       <BottomNav onTransactionSaved={() => loadProfileData()} />
     </main>

@@ -94,29 +94,76 @@ interface BillBrandMeta {
   bg: string;
   fg: string;
   badgeText?: string;
-  icon: "music" | "tv" | "wifi" | "zap" | "droplets" | "shield" | "phone" | "receipt";
+  icon:
+    | "music"
+    | "tv"
+    | "wifi"
+    | "zap"
+    | "droplets"
+    | "shield"
+    | "phone"
+    | "receipt";
 }
 
 const resolveBillBrand = (name: string): BillBrandMeta => {
   const q = (name || "").toLowerCase().trim();
 
   if (q.includes("spotify")) {
-    return { key: "spotify", label: "Spotify", bg: "#1DB954", fg: "#FFFFFF", icon: "music" };
+    return {
+      key: "spotify",
+      label: "Spotify",
+      bg: "#1DB954",
+      fg: "#FFFFFF",
+      icon: "music",
+    };
   }
   if (q.includes("netflix")) {
-    return { key: "netflix", label: "Netflix", bg: "#E50914", fg: "#FFFFFF", badgeText: "N", icon: "tv" };
+    return {
+      key: "netflix",
+      label: "Netflix",
+      bg: "#E50914",
+      fg: "#FFFFFF",
+      badgeText: "N",
+      icon: "tv",
+    };
   }
   if (q.includes("youtube") || q.includes("yt ")) {
-    return { key: "youtube", label: "YouTube", bg: "#FF0000", fg: "#FFFFFF", icon: "tv" };
+    return {
+      key: "youtube",
+      label: "YouTube",
+      bg: "#FF0000",
+      fg: "#FFFFFF",
+      icon: "tv",
+    };
   }
   if (q.includes("disney") || q.includes("hotstar")) {
-    return { key: "disney", label: "Disney+", bg: "#113CCF", fg: "#FFFFFF", badgeText: "D+", icon: "tv" };
+    return {
+      key: "disney",
+      label: "Disney+",
+      bg: "#113CCF",
+      fg: "#FFFFFF",
+      badgeText: "D+",
+      icon: "tv",
+    };
   }
   if (q.includes("icloud") || q.includes("apple")) {
-    return { key: "apple", label: "Apple", bg: "#111827", fg: "#FFFFFF", badgeText: "", icon: "receipt" };
+    return {
+      key: "apple",
+      label: "Apple",
+      bg: "#111827",
+      fg: "#FFFFFF",
+      badgeText: "",
+      icon: "receipt",
+    };
   }
   if (q.includes("pln") || q.includes("listrik")) {
-    return { key: "pln", label: "PLN", bg: "#F59E0B", fg: "#FFFFFF", icon: "zap" };
+    return {
+      key: "pln",
+      label: "PLN",
+      bg: "#F59E0B",
+      fg: "#FFFFFF",
+      icon: "zap",
+    };
   }
   if (
     q.includes("wifi") ||
@@ -126,13 +173,31 @@ const resolveBillBrand = (name: string): BillBrandMeta => {
     q.includes("myrepublic") ||
     q.includes("internet")
   ) {
-    return { key: "wifi", label: "Internet / WiFi", bg: "#0EA5E9", fg: "#FFFFFF", icon: "wifi" };
+    return {
+      key: "wifi",
+      label: "Internet / WiFi",
+      bg: "#0EA5E9",
+      fg: "#FFFFFF",
+      icon: "wifi",
+    };
   }
   if (q.includes("pdam") || q.includes("air")) {
-    return { key: "pdam", label: "PDAM", bg: "#0284C7", fg: "#FFFFFF", icon: "droplets" };
+    return {
+      key: "pdam",
+      label: "PDAM",
+      bg: "#0284C7",
+      fg: "#FFFFFF",
+      icon: "droplets",
+    };
   }
   if (q.includes("bpjs")) {
-    return { key: "bpjs", label: "BPJS", bg: "#16A34A", fg: "#FFFFFF", icon: "shield" };
+    return {
+      key: "bpjs",
+      label: "BPJS",
+      bg: "#16A34A",
+      fg: "#FFFFFF",
+      icon: "shield",
+    };
   }
   if (
     q.includes("telkomsel") ||
@@ -142,13 +207,36 @@ const resolveBillBrand = (name: string): BillBrandMeta => {
     q.includes("pulsa") ||
     q.includes("kuota")
   ) {
-    return { key: "telco", label: "Operator", bg: "#E11D48", fg: "#FFFFFF", icon: "phone" };
+    return {
+      key: "telco",
+      label: "Operator",
+      bg: "#E11D48",
+      fg: "#FFFFFF",
+      icon: "phone",
+    };
   }
-  if (q.includes("gopay") || q.includes("ovo") || q.includes("dana") || q.includes("shopeepay")) {
-    return { key: "ewallet", label: "E-Wallet", bg: "#2563EB", fg: "#FFFFFF", icon: "phone" };
+  if (
+    q.includes("gopay") ||
+    q.includes("ovo") ||
+    q.includes("dana") ||
+    q.includes("shopeepay")
+  ) {
+    return {
+      key: "ewallet",
+      label: "E-Wallet",
+      bg: "#2563EB",
+      fg: "#FFFFFF",
+      icon: "phone",
+    };
   }
 
-  return { key: "default", label: "Tagihan", bg: "#F1F5F9", fg: "#475569", icon: "receipt" };
+  return {
+    key: "default",
+    label: "Tagihan",
+    bg: "#F1F5F9",
+    fg: "#475569",
+    icon: "receipt",
+  };
 };
 
 function BillBrandBadge({
@@ -235,6 +323,13 @@ const toLocalDateKey = (date: Date) => {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+};
+
+const getTxLocalDateKey = (rawDate: string) => {
+  if (!rawDate) return "";
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return rawDate.slice(0, 10);
+  return toLocalDateKey(parsed);
 };
 
 const toLocalYearMonth = (date: Date) => toLocalDateKey(date).slice(0, 7);
@@ -427,7 +522,7 @@ export default function RencanaPage() {
     if (period === "month") {
       return currentMonth
         ? transactions.filter((t) =>
-            (t.transaction_date || "").startsWith(currentMonth)
+            getTxLocalDateKey(t.transaction_date || "").startsWith(currentMonth)
           )
         : [];
     }
@@ -476,24 +571,31 @@ export default function RencanaPage() {
   }, [scopedTx, totalExpense]);
 
   const chartData = useMemo(() => {
-    const items = last7Days.map((d) => {
-      const dayTx = transactions.filter((t) =>
-        (t.transaction_date || "").startsWith(d.key)
+    const items = last7Days.map((d, idx) => {
+      const dayTx = transactions.filter(
+        (t) => getTxLocalDateKey(t.transaction_date || "") === d.key
       );
-      const income = dayTx
+      const txDayIncome = dayTx
         .filter((t) => t.type === "income")
         .reduce((acc, t) => acc + Number(t.amount), 0);
       const expense = dayTx
         .filter((t) => t.type === "expense")
         .reduce((acc, t) => acc + Number(t.amount), 0);
-      return { ...d, income, expense };
+      return { ...d, txDayIncome, income: txDayIncome, expense, isToday: idx === last7Days.length - 1 };
     });
+
+    const total7DayTxIncome = items.reduce((acc, i) => acc + i.txDayIncome, 0);
+    // Jika belum ada catatan income 7 hari tetapi saldo dompet ada, tampilkan saldo dompet sebagai arus kas masuk di "Hari"
+    if (total7DayTxIncome === 0 && walletBalanceTotal > 0 && items.length > 0) {
+      items[items.length - 1].income = walletBalanceTotal;
+    }
+
     const maxVal = Math.max(
       1,
       ...items.map((i) => Math.max(i.income, i.expense))
     );
     return { items, maxVal };
-  }, [last7Days, transactions]);
+  }, [last7Days, transactions, walletBalanceTotal]);
 
   const handleAnalyzeAI = async () => {
     setAnalyzing(true);
@@ -936,12 +1038,12 @@ export default function RencanaPage() {
           {chartData.items.map((item) => {
             const incPct =
               item.income > 0
-                ? Math.max(8, Math.round((item.income / chartData.maxVal) * 100))
+                ? Math.max(12, Math.round((item.income / chartData.maxVal) * 100))
                 : 4;
             const expPct =
               item.expense > 0
                 ? Math.max(
-                    8,
+                    12,
                     Math.round((item.expense / chartData.maxVal) * 100)
                   )
                 : 4;
@@ -955,7 +1057,11 @@ export default function RencanaPage() {
                     initial={{ height: 0 }}
                     animate={{ height: `${incPct}%` }}
                     transition={{ duration: 0.45 }}
-                    title={`Masuk: ${formatRupiah(item.income)}`}
+                    title={
+                      item.isToday && item.txDayIncome === 0 && walletBalanceTotal > 0
+                        ? `Masuk (Saldo Dompet): ${formatRupiah(item.income)}`
+                        : `Masuk: ${formatRupiah(item.income)}`
+                    }
                     className={`w-2 rounded-full ${
                       item.income > 0 ? "bg-emerald-500" : "bg-slate-100"
                     }`}
@@ -1174,7 +1280,9 @@ export default function RencanaPage() {
                       Logo Terdeteksi
                     </p>
                     <p className="text-xs font-extrabold text-slate-800 truncate">
-                      {billName.trim() ? detectedBillBrand.label : "Ketik nama layanan (mis. Spotify)"}
+                      {billName.trim()
+                        ? detectedBillBrand.label
+                        : "Ketik nama layanan (mis. Spotify)"}
                     </p>
                   </div>
                 </div>
