@@ -4,7 +4,16 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Home, CalendarDays, Mic, Wallet, User, Plus } from "lucide-react";
+import {
+  Home,
+  CalendarDays,
+  Mic,
+  Wallet,
+  User,
+  Plus,
+  Sparkles,
+  AlertTriangle,
+} from "lucide-react";
 import CatatSheet, { ParsedTransaction } from "@/components/CatatSheet";
 import CashflowDeltaFlight, {
   type CashflowDeltaPayload,
@@ -14,11 +23,27 @@ import { usePersona } from "@/components/PersonaProvider";
 import { getWallets, saveTransaction } from "@/lib/transactions";
 import { playCatatSound } from "@/lib/catatSound";
 
+export interface BottomNavWalletOption {
+  id: string;
+  name: string;
+  balance: number;
+}
+
 interface BottomNavProps {
   onCatatClick?: () => void;
   onTransactionSaved?: (data: ParsedTransaction) => void;
   openCatatSignal?: number;
   streakDays?: number;
+  wallets?: BottomNavWalletOption[];
+  monthlyBudget?: number;
+  monthlyExpense?: number;
+  accentColor?: string;
+}
+
+interface CommitStampState {
+  label: string;
+  walletName: string;
+  amount: number;
 }
 
 const OPEN_CATAT_EVENT = "rupitrack:open-catat";
@@ -34,23 +59,41 @@ const normalizeDeltaType = (rawType?: string): DeltaTxType => {
   return "expense";
 };
 
+const formatRupiahCompact = (amount: number) =>
+  `Rp ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(
+    Math.max(0, Math.round(Number.isFinite(amount) ? amount : 0))
+  )}`;
+
 export default function BottomNav({
   onCatatClick,
   onTransactionSaved,
   openCatatSignal,
   streakDays = 0,
+  wallets: propWallets,
+  monthlyBudget = 1_000_000,
+  monthlyExpense = 0,
+  accentColor,
 }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { persona, isLocked } = usePersona();
+  const activeAccent = accentColor || persona.accent;
+
   const [isCatatOpen, setIsCatatOpen] = useState(false);
   const [deltaFlight, setDeltaFlight] = useState<CashflowDeltaPayload | null>(
     null
   );
   const [coinBurstKey, setCoinBurstKey] = useState<number | null>(null);
+  const [commitStamp, setCommitStamp] = useState<CommitStampState | null>(null);
+  const [lastSaveError, setLastSaveError] = useState<string | null>(null);
+  const [isSavingTx, setIsSavingTx] = useState(false);
+
   const deltaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stampTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHandledSignalRef = useRef<number>(0);
+  const saveGuardRef = useRef(false);
+  const lastDraftBySourceRef = useRef<Record<string, ParsedTransaction>>({});
 
   useEffect(() => {
     if (
@@ -60,6 +103,7 @@ export default function BottomNav({
       !isLocked
     ) {
       lastHandledSignalRef.current = openCatatSignal;
+      setLastSaveError(null);
       playCatatSound("tap", { personaId: persona.id, streakDays });
       setIsCatatOpen(true);
     }
@@ -68,6 +112,7 @@ export default function BottomNav({
   useEffect(() => {
     const handleExternalOpen = () => {
       if (isLocked) return;
+      setLastSaveError(null);
       playCatatSound("tap", { personaId: persona.id, streakDays });
       onCatatClick?.();
       setIsCatatOpen(true);
@@ -87,6 +132,7 @@ export default function BottomNav({
     return () => {
       if (deltaTimerRef.current) clearTimeout(deltaTimerRef.current);
       if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+      if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
     };
   }, []);
 
@@ -115,6 +161,14 @@ export default function BottomNav({
     []
   );
 
+  const triggerCommitStamp = useCallback((payload: CommitStampState) => {
+    if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
+    setCommitStamp(payload);
+    stampTimerRef.current = setTimeout(() => {
+      setCommitStamp(null);
+    }, 1150);
+  }, []);
+
   const navItems = [
     { label: "Beranda", href: "/", icon: Home },
     { label: "Rencana", href: "/rencana", icon: CalendarDays },
@@ -127,54 +181,158 @@ export default function BottomNav({
 
   const handleCatatPress = () => {
     if (isLocked) return;
+    setLastSaveError(null);
     playCatatSound("tap", { personaId: persona.id, streakDays });
     onCatatClick?.();
     setIsCatatOpen(true);
   };
 
   const handleSaveToSupabase = async (data: ParsedTransaction) => {
+    if (saveGuardRef.current) return;
+    saveGuardRef.current = true;
+    setIsSavingTx(true);
+    setLastSaveError(null);
+
+    const sourceKey = String(data.source || data.type || "manual");
+    lastDraftBySourceRef.current[sourceKey] = data;
+
     try {
-      const wallets = await getWallets();
-      if (wallets.length === 0) {
+      const safeAmount = Math.round(Number(data.amount ?? 0));
+      if (!Number.isFinite(safeAmount) || safeAmount <= 0) {
+        playCatatSound("error", { personaId: persona.id, streakDays });
+        throw new Error("Nominal transaksi harus lebih dari 0.");
+      }
+
+      const wallets =
+        propWallets && propWallets.length > 0
+          ? propWallets
+          : await getWallets();
+
+      if (!wallets || wallets.length === 0) {
         playCatatSound("error", { personaId: persona.id, streakDays });
         throw new Error(
           "Belum ada dompet! Tambahkan minimal 1 akun di tab Dompet dulu."
         );
       }
+
       const targetWalletId = data.wallet_id || wallets[0].id;
       const targetWallet =
         wallets.find(
           (w: { id: string; name?: string }) => w.id === targetWalletId
         ) || wallets[0];
 
-      await saveTransaction(data, targetWalletId);
+      const normalizedData: ParsedTransaction = {
+        ...data,
+        amount: safeAmount,
+      };
 
-      const amountNum = Number(data.amount ?? 0);
-      const rawType = data.type;
+      await saveTransaction(normalizedData, targetWalletId);
 
+      const walletName = targetWallet?.name || "Dompet";
       playCatatSound("coin_drop", { personaId: persona.id, streakDays });
       playCatatSound("save_success", { personaId: persona.id, streakDays });
       triggerCoinBurst();
+      triggerCommitStamp({
+        label: normalizedData.note || normalizedData.merchant || "Transaksi",
+        walletName,
+        amount: safeAmount,
+      });
 
-      if (amountNum > 0) {
-        triggerDeltaFlight(
-          amountNum,
-          normalizeDeltaType(rawType),
-          targetWallet?.name || "Dompet"
-        );
-      }
+      triggerDeltaFlight(
+        safeAmount,
+        normalizeDeltaType(normalizedData.type),
+        walletName
+      );
 
-      onTransactionSaved?.(data);
+      delete lastDraftBySourceRef.current[sourceKey];
+      onTransactionSaved?.(normalizedData);
       router.refresh();
     } catch (err) {
       playCatatSound("error", { personaId: persona.id, streakDays });
+      const msg =
+        err instanceof Error ? err.message : "Gagal menyimpan transaksi.";
+      setLastSaveError(msg);
       throw err;
+    } finally {
+      setIsSavingTx(false);
+      saveGuardRef.current = false;
     }
   };
 
+  const projectedExpense = Math.max(0, monthlyExpense);
+  const budgetPct =
+    monthlyBudget > 0
+      ? Math.round((projectedExpense / monthlyBudget) * 100)
+      : 0;
+
   return (
     <>
-      <CashflowDeltaFlight payload={deltaFlight} accent={persona.accent} />
+      <CashflowDeltaFlight payload={deltaFlight} accent={activeAccent} />
+
+      {/* Live Commit Stamp Overlay saat transaksi sukses */}
+      <AnimatePresence>
+        {commitStamp && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setCommitStamp(null)}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/30 backdrop-blur-[2px] p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.6, rotate: -7, y: 18 }}
+              animate={{ scale: 1, rotate: 0, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 420, damping: 22 }}
+              className="bg-white rounded-3xl px-6 py-5 shadow-2xl border border-slate-100 max-w-xs w-full text-center space-y-2"
+            >
+              <div
+                style={{ backgroundColor: activeAccent }}
+                className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto shadow-md"
+              >
+                <Sparkles className="w-6 h-6" />
+              </div>
+              <p className="text-base font-black text-slate-900">Tercatat!</p>
+              <p className="text-xs font-bold text-slate-700 truncate">
+                {commitStamp.label} · {formatRupiahCompact(commitStamp.amount)}
+              </p>
+              <span className="inline-block text-[11px] font-extrabold text-amber-700 bg-amber-50 px-3 py-1 rounded-full">
+                +15 XP · Streak Aman
+              </span>
+              <p className="text-[11px] font-semibold text-slate-400">
+                Tersimpan ke {commitStamp.walletName}
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Banner error non-blokir bila gagal simpan */}
+      <AnimatePresence>
+        {lastSaveError && !isCatatOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            className="lg:hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2 text-xs font-bold"
+          >
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span className="truncate">{lastSaveError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setLastSaveError(null);
+                setIsCatatOpen(true);
+              }}
+              className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] shrink-0"
+            >
+              Buka Lagi
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <nav
         aria-hidden={isLocked}
@@ -183,6 +341,13 @@ export default function BottomNav({
         }`}
       >
         <div className="bg-white/95 backdrop-blur-md border-t border-slate-100 rounded-t-3xl shadow-[0_-4px_24px_rgba(30,41,59,0.06)] px-4 pb-5 pt-2.5">
+          {monthlyBudget > 0 && budgetPct >= 80 && (
+            <div className="mb-2 flex items-center justify-between rounded-2xl bg-amber-50/90 border border-amber-200/80 px-3 py-1 text-[10px] font-extrabold text-amber-800">
+              <span>Budget bulan ini: {budgetPct}%</span>
+              <span>{formatRupiahCompact(monthlyBudget)}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-5 items-end">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -197,7 +362,7 @@ export default function BottomNav({
                   className="flex flex-col items-center gap-1 group"
                 >
                   <Icon
-                    style={active ? { color: persona.accent } : undefined}
+                    style={active ? { color: activeAccent } : undefined}
                     className={`w-5 h-5 transition-colors ${
                       active
                         ? "stroke-[2.5]"
@@ -205,7 +370,7 @@ export default function BottomNav({
                     }`}
                   />
                   <span
-                    style={active ? { color: persona.accent } : undefined}
+                    style={active ? { color: activeAccent } : undefined}
                     className={`text-[11px] font-semibold ${
                       active ? "" : "text-slate-400"
                     }`}
@@ -225,7 +390,7 @@ export default function BottomNav({
                   repeat: Infinity,
                   ease: "easeOut",
                 }}
-                style={{ backgroundColor: persona.accent }}
+                style={{ backgroundColor: activeAccent }}
                 className="pointer-events-none absolute top-0 w-14 h-14 rounded-full"
               />
 
@@ -248,7 +413,7 @@ export default function BottomNav({
                 whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.88 }}
                 type="button"
-                disabled={isLocked}
+                disabled={isLocked || isSavingTx}
                 onClick={handleCatatPress}
                 aria-label="Catat Transaksi"
                 style={{ boxShadow: `0 0 0 4px ${persona.bg}` }}
@@ -263,7 +428,7 @@ export default function BottomNav({
                 </div>
               </motion.button>
               <span className="text-[11px] font-bold text-[#1E293B] mt-1">
-                Catat
+                {isSavingTx ? "Simpan..." : "Catat"}
               </span>
             </div>
 
@@ -280,7 +445,7 @@ export default function BottomNav({
                   className="flex flex-col items-center gap-1 group"
                 >
                   <Icon
-                    style={active ? { color: persona.accent } : undefined}
+                    style={active ? { color: activeAccent } : undefined}
                     className={`w-5 h-5 transition-colors ${
                       active
                         ? "stroke-[2.5]"
@@ -288,7 +453,7 @@ export default function BottomNav({
                     }`}
                   />
                   <span
-                    style={active ? { color: persona.accent } : undefined}
+                    style={active ? { color: activeAccent } : undefined}
                     className={`text-[11px] font-semibold ${
                       active ? "" : "text-slate-400"
                     }`}
