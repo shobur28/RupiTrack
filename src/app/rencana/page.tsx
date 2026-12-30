@@ -19,9 +19,22 @@ import {
   CalendarClock,
   Receipt,
   CheckCircle2,
+  Wifi,
+  Zap,
+  Tv,
+  Music,
+  Smartphone,
+  ShieldCheck,
+  Droplets,
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
+import {
+  DEFAULT_PERSONA,
+  PERSONAS,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
 import { getRecentTransactions, getWallets } from "@/lib/transactions";
 
@@ -61,6 +74,140 @@ interface AdvisorResult {
   source?: string;
 }
 
+type BillBrandKey =
+  | "spotify"
+  | "netflix"
+  | "youtube"
+  | "disney"
+  | "apple"
+  | "pln"
+  | "wifi"
+  | "pdam"
+  | "bpjs"
+  | "telco"
+  | "ewallet"
+  | "default";
+
+interface BillBrandMeta {
+  key: BillBrandKey;
+  label: string;
+  bg: string;
+  fg: string;
+  badgeText?: string;
+  icon: "music" | "tv" | "wifi" | "zap" | "droplets" | "shield" | "phone" | "receipt";
+}
+
+const resolveBillBrand = (name: string): BillBrandMeta => {
+  const q = (name || "").toLowerCase().trim();
+
+  if (q.includes("spotify")) {
+    return { key: "spotify", label: "Spotify", bg: "#1DB954", fg: "#FFFFFF", icon: "music" };
+  }
+  if (q.includes("netflix")) {
+    return { key: "netflix", label: "Netflix", bg: "#E50914", fg: "#FFFFFF", badgeText: "N", icon: "tv" };
+  }
+  if (q.includes("youtube") || q.includes("yt ")) {
+    return { key: "youtube", label: "YouTube", bg: "#FF0000", fg: "#FFFFFF", icon: "tv" };
+  }
+  if (q.includes("disney") || q.includes("hotstar")) {
+    return { key: "disney", label: "Disney+", bg: "#113CCF", fg: "#FFFFFF", badgeText: "D+", icon: "tv" };
+  }
+  if (q.includes("icloud") || q.includes("apple")) {
+    return { key: "apple", label: "Apple", bg: "#111827", fg: "#FFFFFF", badgeText: "", icon: "receipt" };
+  }
+  if (q.includes("pln") || q.includes("listrik")) {
+    return { key: "pln", label: "PLN", bg: "#F59E0B", fg: "#FFFFFF", icon: "zap" };
+  }
+  if (
+    q.includes("wifi") ||
+    q.includes("indihome") ||
+    q.includes("biznet") ||
+    q.includes("firstmedia") ||
+    q.includes("myrepublic") ||
+    q.includes("internet")
+  ) {
+    return { key: "wifi", label: "Internet / WiFi", bg: "#0EA5E9", fg: "#FFFFFF", icon: "wifi" };
+  }
+  if (q.includes("pdam") || q.includes("air")) {
+    return { key: "pdam", label: "PDAM", bg: "#0284C7", fg: "#FFFFFF", icon: "droplets" };
+  }
+  if (q.includes("bpjs")) {
+    return { key: "bpjs", label: "BPJS", bg: "#16A34A", fg: "#FFFFFF", icon: "shield" };
+  }
+  if (
+    q.includes("telkomsel") ||
+    q.includes("indosat") ||
+    q.includes("xl") ||
+    q.includes("smartfren") ||
+    q.includes("pulsa") ||
+    q.includes("kuota")
+  ) {
+    return { key: "telco", label: "Operator", bg: "#E11D48", fg: "#FFFFFF", icon: "phone" };
+  }
+  if (q.includes("gopay") || q.includes("ovo") || q.includes("dana") || q.includes("shopeepay")) {
+    return { key: "ewallet", label: "E-Wallet", bg: "#2563EB", fg: "#FFFFFF", icon: "phone" };
+  }
+
+  return { key: "default", label: "Tagihan", bg: "#F1F5F9", fg: "#475569", icon: "receipt" };
+};
+
+function BillBrandBadge({
+  name,
+  isPaid = false,
+  size = "md",
+}: {
+  name: string;
+  isPaid?: boolean;
+  size?: "sm" | "md";
+}) {
+  const brand = resolveBillBrand(name);
+  const dim = size === "sm" ? "w-9 h-9 rounded-xl" : "w-11 h-11 rounded-2xl";
+
+  const renderInnerIcon = () => {
+    if (brand.badgeText) {
+      return (
+        <span className="text-xs font-black tracking-tight leading-none">
+          {brand.badgeText}
+        </span>
+      );
+    }
+    switch (brand.icon) {
+      case "music":
+        return <Music className="w-4 h-4 stroke-[2.5]" />;
+      case "tv":
+        return <Tv className="w-4 h-4 stroke-[2.5]" />;
+      case "wifi":
+        return <Wifi className="w-4 h-4 stroke-[2.5]" />;
+      case "zap":
+        return <Zap className="w-4 h-4 stroke-[2.5]" />;
+      case "droplets":
+        return <Droplets className="w-4 h-4 stroke-[2.5]" />;
+      case "shield":
+        return <ShieldCheck className="w-4 h-4 stroke-[2.5]" />;
+      case "phone":
+        return <Smartphone className="w-4 h-4 stroke-[2.5]" />;
+      default:
+        return <Receipt className="w-4 h-4 stroke-[2.25]" />;
+    }
+  };
+
+  return (
+    <div className="relative shrink-0">
+      <div
+        style={{ backgroundColor: brand.bg, color: brand.fg }}
+        className={`${dim} flex items-center justify-center shadow-sm`}
+      >
+        {renderInnerIcon()}
+      </div>
+      {isPaid && (
+        <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-2 ring-white">
+          <CheckCircle2 className="w-3 h-3 stroke-[3]" />
+        </span>
+      )}
+    </div>
+  );
+}
+
 const formatRupiah = (amount: number) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -69,6 +216,19 @@ const formatRupiah = (amount: number) =>
   })
     .format(amount)
     .replace("Rp", "Rp ");
+
+const formatThousandsId = (raw: string) => {
+  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  if (!digits) return "";
+  return new Intl.NumberFormat("id-ID", {
+    maximumFractionDigits: 0,
+  }).format(Number(digits));
+};
+
+const parseThousandsId = (formatted: string) => {
+  const digits = formatted.replace(/\D/g, "");
+  return digits ? Number(digits) : 0;
+};
 
 const toLocalDateKey = (date: Date) => {
   const y = date.getFullYear();
@@ -85,19 +245,77 @@ const DEFAULT_GOALS: SavingGoal[] = [
 ];
 
 const DEFAULT_BILLS: RecurringBill[] = [
-  { id: "b-1", name: "Internet WiFi", amount: 350000, dueDay: 15, lastPaidMonth: null },
-  { id: "b-2", name: "Langganan Streaming", amount: 54000, dueDay: 25, lastPaidMonth: null },
+  {
+    id: "b-1",
+    name: "Internet WiFi",
+    amount: 350000,
+    dueDay: 15,
+    lastPaidMonth: null,
+  },
+  {
+    id: "b-2",
+    name: "Spotify",
+    amount: 54000,
+    dueDay: 25,
+    lastPaidMonth: null,
+  },
 ];
 
+function PersonaBadge({ persona }: { persona: PersonaConfig }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <div
+      style={{ backgroundColor: persona.accentSoft }}
+      className="relative overflow-hidden w-9 h-9 rounded-full flex items-center justify-center text-lg shrink-0"
+    >
+      {persona.avatarSrc && !imgFailed ? (
+        <img
+          src={persona.avatarSrc}
+          alt={persona.name}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <span>{persona.mascotEmoji}</span>
+      )}
+    </div>
+  );
+}
+
 export default function RencanaPage() {
-  const { persona } = usePersona();
+  const personaCtx = usePersona();
+  const rawPersona = personaCtx?.persona as
+    | (Partial<PersonaConfig> & { id?: PersonaId })
+    | undefined;
+  const basePersona =
+    rawPersona?.id && rawPersona.id in PERSONAS
+      ? PERSONAS[rawPersona.id]
+      : DEFAULT_PERSONA;
+
+  const persona: PersonaConfig = {
+    ...basePersona,
+    ...rawPersona,
+    bg: rawPersona?.bg || basePersona.bg,
+    accent: rawPersona?.accent || basePersona.accent,
+    accentSoft: rawPersona?.accentSoft || basePersona.accentSoft,
+    accentText: rawPersona?.accentText || basePersona.accentText,
+    heroFrom: rawPersona?.heroFrom || basePersona.heroFrom,
+    heroTo: rawPersona?.heroTo || basePersona.heroTo,
+    name: rawPersona?.name || basePersona.name,
+    mascotLabel: rawPersona?.mascotLabel || basePersona.mascotLabel,
+    mascotEmoji: rawPersona?.mascotEmoji || basePersona.mascotEmoji,
+    avatarSrc: rawPersona?.avatarSrc || basePersona.avatarSrc,
+  };
 
   const [transactions, setTransactions] = useState<TxItem[]>([]);
   const [wallets, setWallets] = useState<WalletItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<"month" | "all">("month");
   const [currentMonth, setCurrentMonth] = useState("");
-  const [last7Days, setLast7Days] = useState<{ key: string; label: string }[]>([]);
+  const [last7Days, setLast7Days] = useState<{ key: string; label: string }[]>(
+    []
+  );
 
   // AI Advisor state
   const [advisor, setAdvisor] = useState<AdvisorResult | null>(null);
@@ -216,15 +434,28 @@ export default function RencanaPage() {
     return transactions;
   }, [period, currentMonth, transactions]);
 
-  const totalIncome = scopedTx
+  const txIncome = scopedTx
     .filter((t) => t.type === "income")
     .reduce((acc, t) => acc + Number(t.amount), 0);
+
+  const walletBalanceTotal = useMemo(
+    () => wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0),
+    [wallets]
+  );
+
+  // Pemasukan di dashboard arus kas menggabungkan catatan income + saldo dompet
+  const totalIncome = txIncome + walletBalanceTotal;
 
   const totalExpense = scopedTx
     .filter((t) => t.type === "expense")
     .reduce((acc, t) => acc + Number(t.amount), 0);
 
   const netCashflow = totalIncome - totalExpense;
+
+  const detectedBillBrand = useMemo(
+    () => resolveBillBrand(billName),
+    [billName]
+  );
 
   const topCategories = useMemo(() => {
     const categoryMap = new Map<string, number>();
@@ -275,6 +506,8 @@ export default function RencanaPage() {
           personaTagline: persona.tagline,
           totalIncome,
           totalExpense,
+          walletBalanceTotal,
+          txIncome,
           topCategories,
           txCount: scopedTx.length,
         }),
@@ -292,8 +525,8 @@ export default function RencanaPage() {
 
   const handleAddGoal = (e: React.FormEvent) => {
     e.preventDefault();
-    const targetNum = Number(goalTarget);
-    const currentNum = Number(goalCurrent) || 0;
+    const targetNum = parseThousandsId(goalTarget);
+    const currentNum = parseThousandsId(goalCurrent);
     if (!goalTitle.trim() || !targetNum || targetNum <= 0) {
       showToast("Isi nama target & nominal yang valid.");
       return;
@@ -328,10 +561,9 @@ export default function RencanaPage() {
     showToast("Target tabungan dihapus.");
   };
 
-  // Tagihan Rutin Handlers
   const handleAddBill = (e: React.FormEvent) => {
     e.preventDefault();
-    const amt = Number(billAmount);
+    const amt = parseThousandsId(billAmount);
     const due = Math.min(31, Math.max(1, Number(billDueDay) || 1));
     if (!billName.trim() || !amt || amt <= 0) {
       showToast("Isi nama tagihan & nominal yang valid.");
@@ -431,12 +663,7 @@ export default function RencanaPage() {
       {/* Header + Filter Periode */}
       <header className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-2.5">
-          <div
-            style={{ backgroundColor: persona.accentSoft }}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-lg"
-          >
-            {persona.mascotEmoji}
-          </div>
+          <PersonaBadge persona={persona} />
           <div>
             <h1 className="text-xl font-extrabold tracking-tight leading-none">
               Rencana
@@ -479,7 +706,7 @@ export default function RencanaPage() {
       {/* Hero Ringkasan Cashflow */}
       <section
         style={{
-          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroVia}, ${persona.heroTo})`,
+          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
         }}
         className="rounded-3xl p-5 text-white shadow-md mb-4"
       >
@@ -499,6 +726,10 @@ export default function RencanaPage() {
             </div>
             <p className="text-sm font-extrabold tabular-nums mt-1">
               {formatRupiah(totalIncome)}
+            </p>
+            <p className="text-[10px] text-white/80 tabular-nums mt-0.5 truncate">
+              Catat: {formatRupiah(txIncome)} • Dompet:{" "}
+              {formatRupiah(walletBalanceTotal)}
             </p>
           </div>
           <div className="bg-white/20 backdrop-blur-sm rounded-2xl p-3">
@@ -633,19 +864,11 @@ export default function RencanaPage() {
                   className="rounded-2xl bg-slate-50 p-3 flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        isPaid
-                          ? "bg-emerald-100 text-emerald-600"
-                          : "bg-white text-slate-600 shadow-sm"
-                      }`}
-                    >
-                      {isPaid ? (
-                        <CheckCircle2 className="w-5 h-5" />
-                      ) : (
-                        <Receipt className="w-4 h-4" />
-                      )}
-                    </div>
+                    <BillBrandBadge
+                      name={bill.name}
+                      isPaid={isPaid}
+                      size="sm"
+                    />
                     <div className="min-w-0">
                       <p className="text-xs font-extrabold text-slate-800 truncate">
                         {bill.name}
@@ -919,7 +1142,7 @@ export default function RencanaPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -927,9 +1150,9 @@ export default function RencanaPage() {
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 32 }}
               style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-extrabold">
                   Tagihan Rutin Baru
@@ -942,32 +1165,70 @@ export default function RencanaPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <form onSubmit={handleAddBill} className="space-y-3">
-                <input
-                  type="text"
-                  value={billName}
-                  onChange={(e) => setBillName(e.target.value)}
-                  placeholder="Nama tagihan (misal: Listrik PLN)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={billAmount}
-                  onChange={(e) => setBillAmount(e.target.value)}
-                  placeholder="Nominal (Rp)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={31}
-                  value={billDueDay}
-                  onChange={(e) => setBillDueDay(e.target.value)}
-                  placeholder="Tanggal jatuh tempo (1-31)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
+              <form onSubmit={handleAddBill} className="space-y-3.5">
+                {/* Live Brand Preview */}
+                <div className="flex items-center gap-3 bg-white/80 rounded-2xl px-3.5 py-2.5 border border-slate-100">
+                  <BillBrandBadge name={billName} size="md" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-slate-400 uppercase">
+                      Logo Terdeteksi
+                    </p>
+                    <p className="text-xs font-extrabold text-slate-800 truncate">
+                      {billName.trim() ? detectedBillBrand.label : "Ketik nama layanan (mis. Spotify)"}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Nama Tagihan / Layanan
+                  </label>
+                  <input
+                    type="text"
+                    value={billName}
+                    onChange={(e) => setBillName(e.target.value)}
+                    placeholder="Contoh: Spotify, Netflix, PLN, IndiHome"
+                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Nominal Tagihan (Rp)
+                  </label>
+                  <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                      Rp
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={billAmount}
+                      onChange={(e) =>
+                        setBillAmount(formatThousandsId(e.target.value))
+                      }
+                      placeholder="0"
+                      className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Tanggal Jatuh Tempo (1–31)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={31}
+                    value={billDueDay}
+                    onChange={(e) => setBillDueDay(e.target.value)}
+                    placeholder="15"
+                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                  />
+                </div>
+
                 <button
                   type="submit"
                   className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2"
@@ -988,7 +1249,7 @@ export default function RencanaPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -996,9 +1257,9 @@ export default function RencanaPage() {
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 32 }}
               style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-extrabold">Bayar Tagihan</h2>
                 <button
@@ -1009,13 +1270,16 @@ export default function RencanaPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="bg-white rounded-3xl p-4 shadow-sm mb-4">
-                <p className="text-xs font-bold text-slate-400">
-                  {payingBill.name}
-                </p>
-                <p className="text-2xl font-extrabold tabular-nums mt-0.5">
-                  {formatRupiah(payingBill.amount)}
-                </p>
+              <div className="bg-white rounded-3xl p-4 shadow-sm mb-4 flex items-center gap-3">
+                <BillBrandBadge name={payingBill.name} size="md" />
+                <div>
+                  <p className="text-xs font-bold text-slate-400">
+                    {payingBill.name}
+                  </p>
+                  <p className="text-2xl font-extrabold tabular-nums mt-0.5">
+                    {formatRupiah(payingBill.amount)}
+                  </p>
+                </div>
               </div>
               <label className="block text-[11px] font-bold text-slate-500 mb-1.5 px-1">
                 Pilih Dompet Pembayaran
@@ -1056,7 +1320,7 @@ export default function RencanaPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -1064,9 +1328,9 @@ export default function RencanaPage() {
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 32 }}
               style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-extrabold">
                   Target Tabungan Baru
@@ -1079,30 +1343,59 @@ export default function RencanaPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <form onSubmit={handleAddGoal} className="space-y-3">
-                <input
-                  type="text"
-                  value={goalTitle}
-                  onChange={(e) => setGoalTitle(e.target.value)}
-                  placeholder="Nama target (misal: Beli iPhone)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={goalTarget}
-                  onChange={(e) => setGoalTarget(e.target.value)}
-                  placeholder="Nominal target (Rp)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={goalCurrent}
-                  onChange={(e) => setGoalCurrent(e.target.value)}
-                  placeholder="Saldo awal terkumpul (opsional)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
+              <form onSubmit={handleAddGoal} className="space-y-3.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Nama Target Tabungan
+                  </label>
+                  <input
+                    type="text"
+                    value={goalTitle}
+                    onChange={(e) => setGoalTitle(e.target.value)}
+                    placeholder="Contoh: Dana Darurat, Beli iPhone"
+                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Nominal Target (Rp)
+                  </label>
+                  <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                      Rp
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={goalTarget}
+                      onChange={(e) =>
+                        setGoalTarget(formatThousandsId(e.target.value))
+                      }
+                      placeholder="0"
+                      className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1 px-1">
+                    Saldo Awal Terkumpul (Opsional)
+                  </label>
+                  <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                      Rp
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={goalCurrent}
+                      onChange={(e) =>
+                        setGoalCurrent(formatThousandsId(e.target.value))
+                      }
+                      placeholder="0"
+                      className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                    />
+                  </div>
+                </div>
                 <button
                   type="submit"
                   className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2"

@@ -19,6 +19,12 @@ import {
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
+import {
+  DEFAULT_PERSONA,
+  PERSONAS,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
 import { getWallets } from "@/lib/transactions";
 import CashflowDeltaFlight, {
@@ -60,6 +66,25 @@ const formatRupiah = (amount: number) =>
     .format(amount)
     .replace("Rp", "Rp ");
 
+const formatThousandsId = (raw: string, allowNegative = false) => {
+  const isNegative = allowNegative && raw.trim().startsWith("-");
+  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  if (!digits) return isNegative ? "-" : "";
+  const formatted = new Intl.NumberFormat("id-ID", {
+    maximumFractionDigits: 0,
+  }).format(Number(digits));
+  return isNegative ? `-${formatted}` : formatted;
+};
+
+const parseThousandsId = (formatted: string) => {
+  const trimmed = formatted.trim();
+  const isNegative = trimmed.startsWith("-");
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return 0;
+  const num = Number(digits);
+  return isNegative ? -num : num;
+};
+
 const getWalletIcon = (type: string) => {
   const cat = normalizeWalletCategory(type);
   if (cat === "bank") return Landmark;
@@ -76,7 +101,10 @@ const formatSupabaseWalletError = (err: unknown, fallback: string) => {
       : "";
 
   const lower = raw.toLowerCase();
-  if (lower.includes("invalid input value for enum") || lower.includes("check constraint")) {
+  if (
+    lower.includes("invalid input value for enum") ||
+    lower.includes("check constraint")
+  ) {
     return "Nilai kategori/tipe dompet tidak sesuai constraint di Supabase (cek enum/check kolom `type`).";
   }
   if (lower.includes("column") && lower.includes("does not exist")) {
@@ -88,12 +116,58 @@ const formatSupabaseWalletError = (err: unknown, fallback: string) => {
   return raw || fallback;
 };
 
+function PersonaBadge({ persona }: { persona: PersonaConfig }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <div
+      style={{ backgroundColor: persona.accentSoft }}
+      className="relative overflow-hidden w-9 h-9 rounded-full flex items-center justify-center text-lg shrink-0"
+    >
+      {persona.avatarSrc && !imgFailed ? (
+        <img
+          src={persona.avatarSrc}
+          alt={persona.name}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <span>{persona.mascotEmoji}</span>
+      )}
+    </div>
+  );
+}
+
 export default function DompetPage() {
-  const { persona } = usePersona();
+  const personaCtx = usePersona();
+  const rawPersona = personaCtx?.persona as
+    | (Partial<PersonaConfig> & { id?: PersonaId })
+    | undefined;
+  const basePersona =
+    rawPersona?.id && rawPersona.id in PERSONAS
+      ? PERSONAS[rawPersona.id]
+      : DEFAULT_PERSONA;
+
+  const persona: PersonaConfig = {
+    ...basePersona,
+    ...rawPersona,
+    bg: rawPersona?.bg || basePersona.bg,
+    accent: rawPersona?.accent || basePersona.accent,
+    accentSoft: rawPersona?.accentSoft || basePersona.accentSoft,
+    accentText: rawPersona?.accentText || basePersona.accentText,
+    heroFrom: rawPersona?.heroFrom || basePersona.heroFrom,
+    heroTo: rawPersona?.heroTo || basePersona.heroTo,
+    name: rawPersona?.name || basePersona.name,
+    mascotLabel: rawPersona?.mascotLabel || basePersona.mascotLabel,
+    mascotEmoji: rawPersona?.mascotEmoji || basePersona.mascotEmoji,
+    avatarSrc: rawPersona?.avatarSrc || basePersona.avatarSrc,
+  };
 
   const [wallets, setWallets] = useState<WalletItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeCategory, setActiveCategory] = useState<"all" | WalletCategory>("all");
+  const [activeCategory, setActiveCategory] = useState<
+    "all" | WalletCategory
+  >("all");
   const [formError, setFormError] = useState<string | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
@@ -101,11 +175,16 @@ export default function DompetPage() {
   const deltaTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // Cashflow Delta Flight state
-  const [deltaFlight, setDeltaFlight] = useState<CashflowDeltaPayload | null>(null);
+  const [deltaFlight, setDeltaFlight] =
+    useState<CashflowDeltaPayload | null>(null);
   const [heroPulse, setHeroPulse] = useState(false);
 
   const triggerDeltaFlight = useCallback(
-    (amount: number, type: "income" | "expense" | "transfer", walletName: string) => {
+    (
+      amount: number,
+      type: "income" | "expense" | "transfer",
+      walletName: string
+    ) => {
       deltaTimersRef.current.forEach((t) => clearTimeout(t));
       deltaTimersRef.current = [];
 
@@ -164,7 +243,11 @@ export default function DompetPage() {
           safeList.some((w) => w.id === prev) ? prev : safeList[0].id
         );
         setToId((prev) => {
-          if (prev && prev !== safeList[0].id && safeList.some((w) => w.id === prev)) {
+          if (
+            prev &&
+            prev !== safeList[0].id &&
+            safeList.some((w) => w.id === prev)
+          ) {
             return prev;
           }
           return safeList[1].id;
@@ -202,7 +285,9 @@ export default function DompetPage() {
 
   const filteredWallets = useMemo(() => {
     if (activeCategory === "all") return wallets;
-    return wallets.filter((w) => normalizeWalletCategory(w.type) === activeCategory);
+    return wallets.filter(
+      (w) => normalizeWalletCategory(w.type) === activeCategory
+    );
   }, [wallets, activeCategory]);
 
   const openAddModal = () => {
@@ -219,7 +304,7 @@ export default function DompetPage() {
     setFormError(null);
     setWName(w.name);
     setWType(normalizeWalletCategory(w.type));
-    setWBalance(String(Number(w.balance || 0)));
+    setWBalance(formatThousandsId(String(Math.trunc(Number(w.balance || 0))), true));
     setIsWalletModalOpen(true);
   };
 
@@ -233,7 +318,7 @@ export default function DompetPage() {
       return;
     }
 
-    const balanceNum = Number(wBalance);
+    const balanceNum = parseThousandsId(wBalance);
     if (Number.isNaN(balanceNum) || !Number.isFinite(balanceNum)) {
       setFormError("Saldo awal tidak valid.");
       return;
@@ -263,7 +348,9 @@ export default function DompetPage() {
           .eq("id", editingWallet.id)
           .eq("user_id", user.id);
         if (error) {
-          throw new Error(formatSupabaseWalletError(error, "Gagal memperbarui dompet."));
+          throw new Error(
+            formatSupabaseWalletError(error, "Gagal memperbarui dompet.")
+          );
         }
         showToast("Dompet berhasil diperbarui!");
       } else {
@@ -272,7 +359,9 @@ export default function DompetPage() {
           ...payload,
         });
         if (error) {
-          throw new Error(formatSupabaseWalletError(error, "Gagal menambah dompet."));
+          throw new Error(
+            formatSupabaseWalletError(error, "Gagal menambah dompet.")
+          );
         }
         showToast("Dompet baru ditambahkan!");
       }
@@ -302,7 +391,9 @@ export default function DompetPage() {
         .eq("id", w.id)
         .eq("user_id", user.id);
       if (error) {
-        throw new Error(formatSupabaseWalletError(error, "Gagal menghapus dompet."));
+        throw new Error(
+          formatSupabaseWalletError(error, "Gagal menghapus dompet.")
+        );
       }
       showToast(`Dompet "${w.name}" dihapus.`);
       await loadWallets();
@@ -326,7 +417,9 @@ export default function DompetPage() {
         .eq("id", w.id)
         .eq("user_id", user.id);
       if (error) {
-        throw new Error(formatSupabaseWalletError(error, "Gagal top-up saldo."));
+        throw new Error(
+          formatSupabaseWalletError(error, "Gagal top-up saldo.")
+        );
       }
       triggerDeltaFlight(add, "income", w.name);
       showToast(`+${formatRupiah(add)} ke ${w.name}!`);
@@ -340,7 +433,7 @@ export default function DompetPage() {
     e.preventDefault();
     setFormError(null);
 
-    const amountNum = Number(transferAmount);
+    const amountNum = parseThousandsId(transferAmount);
     if (!fromId || !toId || fromId === toId) {
       setFormError("Pilih dua dompet yang berbeda.");
       return;
@@ -379,7 +472,11 @@ export default function DompetPage() {
 
       setIsTransferOpen(false);
       setTransferAmount("");
-      triggerDeltaFlight(amountNum, "transfer", `${source.name} → ${dest.name}`);
+      triggerDeltaFlight(
+        amountNum,
+        "transfer",
+        `${source.name} → ${dest.name}`
+      );
       showToast(`Berhasil transfer ${formatRupiah(amountNum)}!`);
       await loadWallets();
     } catch (err: unknown) {
@@ -413,12 +510,7 @@ export default function DompetPage() {
       {/* Header */}
       <header className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-2.5">
-          <div
-            style={{ backgroundColor: persona.accentSoft }}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-lg"
-          >
-            {persona.mascotEmoji}
-          </div>
+          <PersonaBadge persona={persona} />
           <div>
             <h1 className="text-xl font-extrabold tracking-tight leading-none">
               Dompet
@@ -444,7 +536,7 @@ export default function DompetPage() {
         animate={heroPulse ? { scale: [1, 1.025, 1] } : { scale: 1 }}
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         style={{
-          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroVia}, ${persona.heroTo})`,
+          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
         }}
         className="rounded-3xl p-5 text-white shadow-md mb-4"
       >
@@ -617,7 +709,7 @@ export default function DompetPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -625,9 +717,9 @@ export default function DompetPage() {
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 32 }}
               style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-extrabold">
                   {editingWallet ? "Edit Dompet" : "Tambah Dompet Baru"}
@@ -668,9 +760,7 @@ export default function DompetPage() {
                             : undefined
                         }
                         className={`py-2 rounded-xl text-xs font-bold uppercase ${
-                          selected
-                            ? "shadow-sm"
-                            : "bg-white text-slate-500"
+                          selected ? "shadow-sm" : "bg-white text-slate-500"
                         }`}
                       >
                         {cat.label}
@@ -678,14 +768,21 @@ export default function DompetPage() {
                     );
                   })}
                 </div>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={wBalance}
-                  onChange={(e) => setWBalance(e.target.value)}
-                  placeholder="Saldo (Rp)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
+                <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                  <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={wBalance}
+                    onChange={(e) =>
+                      setWBalance(formatThousandsId(e.target.value, true))
+                    }
+                    placeholder="0"
+                    className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={saving}
@@ -711,7 +808,7 @@ export default function DompetPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
@@ -719,9 +816,9 @@ export default function DompetPage() {
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 32 }}
               style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl p-5 pb-8 shadow-2xl"
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-extrabold">
                   Transfer Antar Dompet
@@ -773,14 +870,21 @@ export default function DompetPage() {
                     ))}
                   </select>
                 </div>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={transferAmount}
-                  onChange={(e) => setTransferAmount(e.target.value)}
-                  placeholder="Nominal transfer (Rp)"
-                  className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
-                />
+                <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
+                  <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                    Rp
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={transferAmount}
+                    onChange={(e) =>
+                      setTransferAmount(formatThousandsId(e.target.value))
+                    }
+                    placeholder="0"
+                    className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={transferring}

@@ -77,6 +77,19 @@ const formatRupiah = (amount: number) =>
     .format(amount)
     .replace("Rp", "Rp ");
 
+const formatThousandsId = (digitsOnly: string) => {
+  const clean = digitsOnly.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  if (!clean) return "";
+  return new Intl.NumberFormat("id-ID", {
+    maximumFractionDigits: 0,
+  }).format(Number(clean));
+};
+
+const parseThousandsId = (formatted: string) => {
+  const clean = formatted.replace(/\D/g, "");
+  return clean ? Number(clean) : 0;
+};
+
 const getDefaultCategoryForType = (type: "income" | "expense" | "transfer") => {
   if (type === "income") {
     return (
@@ -102,6 +115,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<ParsedTransaction | null>(null);
+  const [manualAmountInput, setManualAmountInput] = useState("");
   const [error, setError] = useState("");
 
   // Receipt preview state (Kamera & Galeri)
@@ -239,14 +253,18 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
         data.type === "income" || data.type === "transfer"
           ? data.type
           : "expense";
+      const parsedAmount = Number(data.amount) || 0;
       playCatatSound("scan_lock", { personaId });
       setResult({
         type: parsedType,
-        amount: Number(data.amount) || 0,
+        amount: parsedAmount,
         note: data.note || voiceText.trim(),
         category: data.category || getDefaultCategoryForType(parsedType),
         source: "voice",
       });
+      setManualAmountInput(
+        parsedAmount > 0 ? formatThousandsId(String(parsedAmount)) : ""
+      );
     } catch (err: unknown) {
       playCatatSound("error", { personaId });
       setError(err instanceof Error ? err.message : "Terjadi kesalahan");
@@ -288,16 +306,20 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal membaca struk");
 
+      const parsedAmount = Number(data.total_amount) || 0;
       playCatatSound("scan_lock", { personaId });
       setResult({
         type: "expense",
-        amount: Number(data.total_amount) || 0,
+        amount: parsedAmount,
         note: data.note || data.merchant || "Scan Struk",
         merchant: data.merchant,
         voucher_saved: Number(data.voucher_saved) || 0,
         category: data.category || "Belanja",
         source: "ocr",
       });
+      setManualAmountInput(
+        parsedAmount > 0 ? formatThousandsId(String(parsedAmount)) : ""
+      );
     } catch (err: unknown) {
       playCatatSound("error", { personaId });
       setError(err instanceof Error ? err.message : "Gagal membaca struk");
@@ -329,7 +351,10 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
     if (!result || saving) return;
     setError("");
 
-    const cleanAmount = Number(result.amount) || 0;
+    const cleanAmount =
+      mode === "manual"
+        ? parseThousandsId(manualAmountInput)
+        : Number(result.amount) || 0;
     if (cleanAmount <= 0) {
       playCatatSound("error", { personaId });
       setError("Nominal transaksi harus lebih dari 0.");
@@ -351,6 +376,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
         colors: ["#FF9F43", "#FFC34D", "#2ECC71", "#8E6CEF"],
       });
       setResult(null);
+      setManualAmountInput("");
       setVoiceText("");
       clearReceiptPreview();
       onClose();
@@ -419,6 +445,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
                   stopSpeech();
                   setMode("voice");
                   setResult(null);
+                  setManualAmountInput("");
                   setError("");
                 }}
                 className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all ${
@@ -437,6 +464,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
                   stopSpeech();
                   setMode("ocr");
                   setResult(null);
+                  setManualAmountInput("");
                   setError("");
                 }}
                 className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all ${
@@ -455,6 +483,7 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
                   stopSpeech();
                   setMode("manual");
                   setError("");
+                  setManualAmountInput("");
                   setResult({
                     type: "expense",
                     amount: 0,
@@ -600,20 +629,26 @@ export default function CatatSheet({ open, onClose, onSaved }: CatatSheetProps) 
                       Nominal
                     </p>
                     {mode === "manual" ? (
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        value={result.amount || ""}
-                        onChange={(e) =>
-                          setResult({
-                            ...result,
-                            amount: Math.max(0, Number(e.target.value) || 0),
-                          })
-                        }
-                        placeholder="0"
-                        className="text-2xl font-extrabold text-[#1E293B] tabular-nums w-40 focus:outline-none"
-                      />
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-lg font-extrabold text-slate-400">
+                          Rp
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={manualAmountInput}
+                          onChange={(e) => {
+                            const formatted = formatThousandsId(e.target.value);
+                            setManualAmountInput(formatted);
+                            setResult({
+                              ...result,
+                              amount: parseThousandsId(formatted),
+                            });
+                          }}
+                          placeholder="0"
+                          className="text-2xl font-extrabold text-[#1E293B] tabular-nums w-40 focus:outline-none"
+                        />
+                      </div>
                     ) : (
                       <p className="text-2xl font-extrabold text-[#1E293B] tabular-nums">
                         {formatRupiah(result.amount)}
