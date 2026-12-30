@@ -27,6 +27,10 @@ import {
   ShieldCheck,
   Droplets,
   Wallet,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  History,
 } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
@@ -79,6 +83,23 @@ interface AdvisorResult {
   source?: string;
 }
 
+interface CycleWindow {
+  key: string; // YYYY-MM (anchor cycle key)
+  label: string;
+  rangeLabel: string;
+  startKey: string; // YYYY-MM-DD
+  endKey: string; // YYYY-MM-DD
+}
+
+interface MonthHistoryRow {
+  cycle: CycleWindow;
+  income: number;
+  expense: number;
+  net: number;
+  txCount: number;
+  expenseDeltaPct: number | null;
+}
+
 type BillBrandKey =
   | "spotify"
   | "netflix"
@@ -110,65 +131,28 @@ interface BillBrandMeta {
     | "receipt";
 }
 
+const CYCLE_DAY_STORAGE_KEY = "rupitrack_cashflow_cycle_day_v1";
+
 const resolveBillBrand = (name: string): BillBrandMeta => {
   const q = (name || "").toLowerCase().trim();
 
   if (q.includes("spotify")) {
-    return {
-      key: "spotify",
-      label: "Spotify",
-      bg: "#1DB954",
-      fg: "#FFFFFF",
-      icon: "music",
-    };
+    return { key: "spotify", label: "Spotify", bg: "#1DB954", fg: "#FFFFFF", icon: "music" };
   }
   if (q.includes("netflix")) {
-    return {
-      key: "netflix",
-      label: "Netflix",
-      bg: "#E50914",
-      fg: "#FFFFFF",
-      badgeText: "N",
-      icon: "tv",
-    };
+    return { key: "netflix", label: "Netflix", bg: "#E50914", fg: "#FFFFFF", badgeText: "N", icon: "tv" };
   }
   if (q.includes("youtube") || q.includes("yt ")) {
-    return {
-      key: "youtube",
-      label: "YouTube",
-      bg: "#FF0000",
-      fg: "#FFFFFF",
-      icon: "tv",
-    };
+    return { key: "youtube", label: "YouTube", bg: "#FF0000", fg: "#FFFFFF", icon: "tv" };
   }
   if (q.includes("disney") || q.includes("hotstar")) {
-    return {
-      key: "disney",
-      label: "Disney+",
-      bg: "#113CCF",
-      fg: "#FFFFFF",
-      badgeText: "D+",
-      icon: "tv",
-    };
+    return { key: "disney", label: "Disney+", bg: "#113CCF", fg: "#FFFFFF", badgeText: "D+", icon: "tv" };
   }
   if (q.includes("icloud") || q.includes("apple")) {
-    return {
-      key: "apple",
-      label: "Apple",
-      bg: "#111827",
-      fg: "#FFFFFF",
-      badgeText: "",
-      icon: "receipt",
-    };
+    return { key: "apple", label: "Apple", bg: "#111827", fg: "#FFFFFF", badgeText: "", icon: "receipt" };
   }
   if (q.includes("pln") || q.includes("listrik")) {
-    return {
-      key: "pln",
-      label: "PLN",
-      bg: "#F59E0B",
-      fg: "#FFFFFF",
-      icon: "zap",
-    };
+    return { key: "pln", label: "PLN", bg: "#F59E0B", fg: "#FFFFFF", icon: "zap" };
   }
   if (
     q.includes("wifi") ||
@@ -178,31 +162,13 @@ const resolveBillBrand = (name: string): BillBrandMeta => {
     q.includes("myrepublic") ||
     q.includes("internet")
   ) {
-    return {
-      key: "wifi",
-      label: "Internet / WiFi",
-      bg: "#0EA5E9",
-      fg: "#FFFFFF",
-      icon: "wifi",
-    };
+    return { key: "wifi", label: "Internet / WiFi", bg: "#0EA5E9", fg: "#FFFFFF", icon: "wifi" };
   }
   if (q.includes("pdam") || q.includes("air")) {
-    return {
-      key: "pdam",
-      label: "PDAM",
-      bg: "#0284C7",
-      fg: "#FFFFFF",
-      icon: "droplets",
-    };
+    return { key: "pdam", label: "PDAM", bg: "#0284C7", fg: "#FFFFFF", icon: "droplets" };
   }
   if (q.includes("bpjs")) {
-    return {
-      key: "bpjs",
-      label: "BPJS",
-      bg: "#16A34A",
-      fg: "#FFFFFF",
-      icon: "shield",
-    };
+    return { key: "bpjs", label: "BPJS", bg: "#16A34A", fg: "#FFFFFF", icon: "shield" };
   }
   if (
     q.includes("telkomsel") ||
@@ -212,13 +178,7 @@ const resolveBillBrand = (name: string): BillBrandMeta => {
     q.includes("pulsa") ||
     q.includes("kuota")
   ) {
-    return {
-      key: "telco",
-      label: "Operator",
-      bg: "#E11D48",
-      fg: "#FFFFFF",
-      icon: "phone",
-    };
+    return { key: "telco", label: "Operator", bg: "#E11D48", fg: "#FFFFFF", icon: "phone" };
   }
   if (
     q.includes("gopay") ||
@@ -226,22 +186,10 @@ const resolveBillBrand = (name: string): BillBrandMeta => {
     q.includes("dana") ||
     q.includes("shopeepay")
   ) {
-    return {
-      key: "ewallet",
-      label: "E-Wallet",
-      bg: "#2563EB",
-      fg: "#FFFFFF",
-      icon: "phone",
-    };
+    return { key: "ewallet", label: "E-Wallet", bg: "#2563EB", fg: "#FFFFFF", icon: "phone" };
   }
 
-  return {
-    key: "default",
-    label: "Tagihan",
-    bg: "#F1F5F9",
-    fg: "#475569",
-    icon: "receipt",
-  };
+  return { key: "default", label: "Tagihan", bg: "#F1F5F9", fg: "#475569", icon: "receipt" };
 };
 
 function BillBrandBadge({
@@ -258,11 +206,7 @@ function BillBrandBadge({
 
   const renderInnerIcon = () => {
     if (brand.badgeText) {
-      return (
-        <span className="text-xs font-black tracking-tight leading-none">
-          {brand.badgeText}
-        </span>
-      );
+      return <span className="text-xs font-black tracking-tight leading-none">{brand.badgeText}</span>;
     }
     switch (brand.icon) {
       case "music":
@@ -313,9 +257,7 @@ const formatRupiah = (amount: number) =>
 const formatThousandsId = (raw: string) => {
   const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   if (!digits) return "";
-  return new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 0,
-  }).format(Number(digits));
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Number(digits));
 };
 
 const parseThousandsId = (formatted: string) => {
@@ -337,7 +279,80 @@ const getTxLocalDateKey = (rawDate: string) => {
   return toLocalDateKey(parsed);
 };
 
-const toLocalYearMonth = (date: Date) => toLocalDateKey(date).slice(0, 7);
+const clampDayToMonth = (year: number, monthIndex0: number, day: number) => {
+  const lastDay = new Date(year, monthIndex0 + 1, 0).getDate();
+  return Math.min(Math.max(1, day), lastDay);
+};
+
+const formatShortDateId = (dateKey: string) => {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  if (!y || !m || !d) return dateKey;
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+};
+
+const formatMonthTitleId = (yearMonth: string) => {
+  const [y, m] = yearMonth.split("-").map(Number);
+  if (!y || !m) return yearMonth;
+  const dt = new Date(y, m - 1, 1);
+  return dt.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+};
+
+const shiftYearMonth = (yearMonth: string, deltaMonths: number) => {
+  const [y, m] = yearMonth.split("-").map(Number);
+  const dt = new Date((y || 2026), (m || 1) - 1 + deltaMonths, 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+};
+
+const buildCycleWindow = (anchorYearMonth: string, startDay: number): CycleWindow => {
+  const [y, m] = anchorYearMonth.split("-").map(Number);
+  const year = y || 2026;
+  const monthIdx = (m || 1) - 1;
+  const safeStartDay = Math.min(Math.max(1, startDay), 28);
+
+  if (safeStartDay === 1) {
+    const startDate = new Date(year, monthIdx, 1);
+    const endDate = new Date(year, monthIdx + 1, 0);
+    const startKey = toLocalDateKey(startDate);
+    const endKey = toLocalDateKey(endDate);
+    return {
+      key: anchorYearMonth,
+      label: formatMonthTitleId(anchorYearMonth),
+      rangeLabel: `${formatShortDateId(startKey)} – ${formatShortDateId(endKey)}`,
+      startKey,
+      endKey,
+    };
+  }
+
+  const startDayClamped = clampDayToMonth(year, monthIdx - 1, safeStartDay);
+  const startDate = new Date(year, monthIdx - 1, startDayClamped);
+
+  const endDayClamped = clampDayToMonth(year, monthIdx, safeStartDay - 1);
+  const endDate = new Date(year, monthIdx, endDayClamped);
+
+  const startKey = toLocalDateKey(startDate);
+  const endKey = toLocalDateKey(endDate);
+  return {
+    key: anchorYearMonth,
+    label: `Siklus ${formatMonthTitleId(anchorYearMonth)}`,
+    rangeLabel: `${formatShortDateId(startKey)} – ${formatShortDateId(endKey)}`,
+    startKey,
+    endKey,
+  };
+};
+
+const getAnchorCycleForDate = (date: Date, startDay: number): string => {
+  const safeStartDay = Math.min(Math.max(1, startDay), 28);
+  if (safeStartDay === 1) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  }
+  const shifted = new Date(
+    date.getFullYear(),
+    date.getMonth() + (date.getDate() >= safeStartDay ? 1 : 0),
+    1
+  );
+  return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, "0")}`;
+};
 
 const DEFAULT_GOALS: SavingGoal[] = [
   { id: "g-1", title: "Dana Darurat", target: 5000000, current: 1500000 },
@@ -345,20 +360,8 @@ const DEFAULT_GOALS: SavingGoal[] = [
 ];
 
 const DEFAULT_BILLS: RecurringBill[] = [
-  {
-    id: "b-1",
-    name: "Internet WiFi",
-    amount: 350000,
-    dueDay: 15,
-    lastPaidMonth: null,
-  },
-  {
-    id: "b-2",
-    name: "Spotify",
-    amount: 54000,
-    dueDay: 25,
-    lastPaidMonth: null,
-  },
+  { id: "b-1", name: "Internet WiFi", amount: 350000, dueDay: 15, lastPaidMonth: null },
+  { id: "b-2", name: "Spotify", amount: 54000, dueDay: 25, lastPaidMonth: null },
 ];
 
 function PersonaBadge({ persona }: { persona: PersonaConfig }) {
@@ -411,11 +414,20 @@ export default function RencanaPage() {
   const [transactions, setTransactions] = useState<TxItem[]>([]);
   const [wallets, setWallets] = useState<WalletItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState<"month" | "all">("month");
-  const [currentMonth, setCurrentMonth] = useState("");
-  const [last7Days, setLast7Days] = useState<{ key: string; label: string }[]>(
-    []
-  );
+
+  const [referenceCycleKey, setReferenceCycleKey] = useState("2026-12");
+  const [referenceDateKey, setReferenceDateKey] = useState("2026-12-30");
+
+  const [period, setPeriod] = useState<"cycle" | "all">("cycle");
+  const [cycleStartDay, setCycleStartDay] = useState<number>(1);
+  const [selectedCycleKey, setSelectedCycleKey] = useState<string>("");
+  const [isCycleModalOpen, setIsCycleModalOpen] = useState(false);
+  const [draftCycleDay, setDraftCycleDay] = useState<number>(1);
+
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [expandedCycleKey, setExpandedCycleKey] = useState<string | null>(null);
+
+  const [last7Days, setLast7Days] = useState<{ key: string; label: string }[]>([]);
 
   // AI Advisor state
   const [advisor, setAdvisor] = useState<AdvisorResult | null>(null);
@@ -456,7 +468,7 @@ export default function RencanaPage() {
   const loadData = useCallback(async () => {
     try {
       const [tx, walletList] = await Promise.all([
-        getRecentTransactions(200),
+        getRecentTransactions(400),
         getWallets(),
       ]);
       setTransactions((tx as TxItem[]) || []);
@@ -474,7 +486,20 @@ export default function RencanaPage() {
 
   useEffect(() => {
     const now = new Date();
-    setCurrentMonth(toLocalYearMonth(now));
+    let savedDay = 1;
+    try {
+      const raw = Number(localStorage.getItem(CYCLE_DAY_STORAGE_KEY) || "1");
+      if (raw >= 1 && raw <= 28) savedDay = raw;
+    } catch {
+      savedDay = 1;
+    }
+
+    const currentAnchor = getAnchorCycleForDate(now, savedDay);
+    setReferenceDateKey(toLocalDateKey(now));
+    setReferenceCycleKey(currentAnchor);
+    setCycleStartDay(savedDay);
+    setDraftCycleDay(savedDay);
+    setSelectedCycleKey(currentAnchor);
 
     const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
     const days: { key: string; label: string }[] = [];
@@ -490,25 +515,17 @@ export default function RencanaPage() {
 
     loadData();
 
-    const savedGoals = localStorage.getItem("rupitrack_goals");
-    if (savedGoals) {
-      try {
-        setGoals(JSON.parse(savedGoals));
-      } catch {
-        setGoals(DEFAULT_GOALS);
-      }
-    } else {
+    try {
+      const savedGoals = localStorage.getItem("rupitrack_goals");
+      setGoals(savedGoals ? JSON.parse(savedGoals) : DEFAULT_GOALS);
+    } catch {
       setGoals(DEFAULT_GOALS);
     }
 
-    const savedBills = localStorage.getItem("rupitrack_bills");
-    if (savedBills) {
-      try {
-        setBills(JSON.parse(savedBills));
-      } catch {
-        setBills(DEFAULT_BILLS);
-      }
-    } else {
+    try {
+      const savedBills = localStorage.getItem("rupitrack_bills");
+      setBills(savedBills ? JSON.parse(savedBills) : DEFAULT_BILLS);
+    } catch {
       setBills(DEFAULT_BILLS);
     }
   }, [loadData]);
@@ -523,23 +540,24 @@ export default function RencanaPage() {
     localStorage.setItem("rupitrack_bills", JSON.stringify(next));
   };
 
+  const activeCycle = useMemo(() => {
+    const anchor = selectedCycleKey || referenceCycleKey;
+    return buildCycleWindow(anchor, cycleStartDay);
+  }, [selectedCycleKey, referenceCycleKey, cycleStartDay]);
+
   const scopedTx = useMemo(() => {
-    if (period === "month") {
-      return currentMonth
-        ? transactions.filter((t) =>
-            getTxLocalDateKey(t.transaction_date || "").startsWith(currentMonth)
-          )
-        : [];
-    }
-    return transactions;
-  }, [period, currentMonth, transactions]);
+    if (period === "all") return transactions;
+    return transactions.filter((t) => {
+      const k = getTxLocalDateKey(t.transaction_date || "");
+      return k >= activeCycle.startKey && k <= activeCycle.endKey;
+    });
+  }, [period, activeCycle, transactions]);
 
   const walletBalanceTotal = useMemo(
     () => wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0),
     [wallets]
   );
 
-  // Arus kas murni dari transaksi (transfer antar dompet dikecualikan)
   const totalIncome = useMemo(
     () =>
       scopedTx
@@ -558,10 +576,51 @@ export default function RencanaPage() {
 
   const netCashflow = totalIncome - totalExpense;
 
-  const detectedBillBrand = useMemo(
-    () => resolveBillBrand(billName),
-    [billName]
-  );
+  const savingsRatePct = useMemo(() => {
+    if (totalIncome <= 0) return null;
+    return Math.round(((totalIncome - totalExpense) / totalIncome) * 100);
+  }, [totalIncome, totalExpense]);
+
+  const monthHistory = useMemo<MonthHistoryRow[]>(() => {
+    const anchorNow = selectedCycleKey || referenceCycleKey;
+    const keys = Array.from({ length: 6 }, (_, i) => shiftYearMonth(anchorNow, -i));
+
+    const rows = keys.map((key) => {
+      const cycle = buildCycleWindow(key, cycleStartDay);
+      const txs = transactions.filter((t) => {
+        const dk = getTxLocalDateKey(t.transaction_date || "");
+        return dk >= cycle.startKey && dk <= cycle.endKey;
+      });
+      const income = txs
+        .filter((t) => t.type === "income")
+        .reduce((a, t) => a + Number(t.amount), 0);
+      const expense = txs
+        .filter((t) => t.type === "expense")
+        .reduce((a, t) => a + Number(t.amount), 0);
+      return {
+        cycle,
+        income,
+        expense,
+        net: income - expense,
+        txCount: txs.filter((t) => t.type !== "transfer").length,
+        expenseDeltaPct: null as number | null,
+      };
+    });
+
+    return rows.map((row, idx) => {
+      const prev = rows[idx + 1];
+      if (!prev || prev.expense <= 0) return row;
+      const pct = Math.round(((row.expense - prev.expense) / prev.expense) * 100);
+      return { ...row, expenseDeltaPct: pct };
+    });
+  }, [transactions, cycleStartDay, selectedCycleKey, referenceCycleKey]);
+
+  const previewAnchor = useMemo(() => {
+    const refDate = new Date(`${referenceDateKey}T12:00:00`);
+    return selectedCycleKey || getAnchorCycleForDate(refDate, draftCycleDay);
+  }, [selectedCycleKey, referenceDateKey, draftCycleDay]);
+
+  const detectedBillBrand = useMemo(() => resolveBillBrand(billName), [billName]);
 
   const topCategories = useMemo(() => {
     const categoryMap = new Map<string, number>();
@@ -595,12 +654,24 @@ export default function RencanaPage() {
       return { ...d, income, expense };
     });
 
-    const maxVal = Math.max(
-      1,
-      ...items.map((i) => Math.max(i.income, i.expense))
-    );
+    const maxVal = Math.max(1, ...items.map((i) => Math.max(i.income, i.expense)));
     return { items, maxVal };
   }, [last7Days, transactions]);
+
+  const handleSaveCycleDay = (e: React.FormEvent) => {
+    e.preventDefault();
+    const safeDay = Math.min(Math.max(1, Number(draftCycleDay) || 1), 28);
+    setCycleStartDay(safeDay);
+    localStorage.setItem(CYCLE_DAY_STORAGE_KEY, String(safeDay));
+    const refDate = new Date(`${referenceDateKey}T12:00:00`);
+    const nextAnchor = getAnchorCycleForDate(refDate, safeDay);
+    setReferenceCycleKey(nextAnchor);
+    setSelectedCycleKey(nextAnchor);
+    setExpandedCycleKey(nextAnchor);
+    setPeriod("cycle");
+    setIsCycleModalOpen(false);
+    showToast(`Reset arus kas diatur tiap tanggal ${safeDay}.`);
+  };
 
   const handleAnalyzeAI = async () => {
     setAnalyzing(true);
@@ -611,6 +682,10 @@ export default function RencanaPage() {
         body: JSON.stringify({
           personaName: persona.name,
           personaTagline: persona.tagline,
+          periodLabel:
+            period === "all"
+              ? "Semua Waktu"
+              : `${activeCycle.label} (${activeCycle.rangeLabel})`,
           totalIncome,
           totalExpense,
           walletBalanceTotal,
@@ -639,12 +714,7 @@ export default function RencanaPage() {
       return;
     }
     const next: SavingGoal[] = [
-      {
-        id: `g-${Date.now()}`,
-        title: goalTitle.trim(),
-        target: targetNum,
-        current: currentNum,
-      },
+      { id: `g-${Date.now()}`, title: goalTitle.trim(), target: targetNum, current: currentNum },
       ...goals,
     ];
     persistGoals(next);
@@ -656,10 +726,7 @@ export default function RencanaPage() {
   };
 
   const handleTopUpGoal = (id: string, amount: number) => {
-    const next = goals.map((g) =>
-      g.id === id ? { ...g, current: g.current + amount } : g
-    );
-    persistGoals(next);
+    persistGoals(goals.map((g) => (g.id === id ? { ...g, current: g.current + amount } : g)));
     showToast(`+${formatRupiah(amount)} ditambahkan ke target!`);
   };
 
@@ -677,13 +744,7 @@ export default function RencanaPage() {
       return;
     }
     const next: RecurringBill[] = [
-      {
-        id: `b-${Date.now()}`,
-        name: billName.trim(),
-        amount: amt,
-        dueDay: due,
-        lastPaidMonth: null,
-      },
+      { id: `b-${Date.now()}`, name: billName.trim(), amount: amt, dueDay: due, lastPaidMonth: null },
       ...bills,
     ];
     persistBills(next);
@@ -729,16 +790,14 @@ export default function RencanaPage() {
       await adjustWalletBalance(wallet.id, -payingBill.amount);
 
       const nextBills = bills.map((b) =>
-        b.id === payingBill.id ? { ...b, lastPaidMonth: currentMonth } : b
+        b.id === payingBill.id ? { ...b, lastPaidMonth: activeCycle.key } : b
       );
       persistBills(nextBills);
       setPayingBill(null);
       showToast(`"${payingBill.name}" lunas & saldo dipotong!`);
       await loadData();
     } catch (err: unknown) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal membayar tagihan."
-      );
+      showToast(err instanceof Error ? err.message : "Gagal membayar tagihan.");
     } finally {
       setIsPaying(false);
     }
@@ -764,47 +823,86 @@ export default function RencanaPage() {
       </AnimatePresence>
 
       {/* Header + Filter Periode */}
-      <header className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-2.5">
+      <header className="flex items-center justify-between gap-2 mb-4">
+        <div className="flex items-center gap-2.5 min-w-0">
           <PersonaBadge persona={persona} />
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight leading-none">
-              Rencana
-            </h1>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Arus kas & tagihan • {persona.name}
+          <div className="min-w-0">
+            <h1 className="text-xl font-extrabold tracking-tight leading-none">Rencana</h1>
+            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+              {period === "all"
+                ? "Semua riwayat arus kas"
+                : `${activeCycle.label} • ${activeCycle.rangeLabel}`}
             </p>
           </div>
         </div>
 
-        <div className="flex bg-white rounded-full p-1 shadow-sm">
-          {(
-            [
-              { id: "month", label: "Bulan Ini" },
-              { id: "all", label: "Semua" },
-            ] as const
-          ).map((tab) => {
-            const active = period === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setPeriod(tab.id)}
-                style={
-                  active
-                    ? { backgroundColor: persona.accent, color: "#FFFFFF" }
-                    : undefined
-                }
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-                  active ? "shadow-sm" : "text-slate-500"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setDraftCycleDay(cycleStartDay);
+              setIsCycleModalOpen(true);
+            }}
+            aria-label="Atur tanggal reset siklus"
+            className="inline-flex items-center gap-1 bg-white px-2.5 py-1.5 rounded-full text-[11px] font-bold text-slate-600 shadow-sm active:scale-95"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Tgl {cycleStartDay}</span>
+          </button>
+
+          <div className="flex bg-white rounded-full p-1 shadow-sm">
+            {(
+              [
+                { id: "cycle", label: "Siklus" },
+                { id: "all", label: "Semua" },
+              ] as const
+            ).map((tab) => {
+              const active = period === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setPeriod(tab.id)}
+                  style={active ? { backgroundColor: persona.accent, color: "#FFFFFF" } : undefined}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                    active ? "shadow-sm" : "text-slate-500"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
+
+      {/* Switcher Bulan / Siklus */}
+      {period === "cycle" && (
+        <div className="flex items-center justify-between bg-white/90 rounded-2xl px-3 py-2 mb-4 shadow-[0_2px_12px_rgba(30,41,59,0.03)]">
+          <button
+            type="button"
+            onClick={() => setSelectedCycleKey((prev) => shiftYearMonth(prev, -1))}
+            className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 active:scale-95"
+            aria-label="Siklus sebelumnya"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="text-center">
+            <p className="text-xs font-extrabold text-slate-800">{activeCycle.label}</p>
+            <p className="text-[10px] text-slate-400">
+              Periode {activeCycle.rangeLabel} • Reset tiap tgl {cycleStartDay}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedCycleKey((prev) => shiftYearMonth(prev, 1))}
+            className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 active:scale-95"
+            aria-label="Siklus berikutnya"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Hero Ringkasan Cashflow */}
       <section
@@ -813,19 +911,26 @@ export default function RencanaPage() {
         }}
         className="rounded-3xl p-5 text-white shadow-md mb-4"
       >
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-white/85">
-            Arus Kas Bersih ({period === "month" ? "Bulan Ini" : "Total"})
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs font-semibold text-white/90">
+            Arus Kas Bersih • {period === "all" ? "Semua Waktu" : activeCycle.rangeLabel}
           </p>
           <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold text-white/95 tabular-nums">
             <Wallet className="w-3 h-3" />
             Saldo Dompet: {formatRupiah(walletBalanceTotal)}
           </span>
         </div>
+
         <p className="text-2xl font-extrabold tracking-tight tabular-nums mt-1">
           {netCashflow >= 0 ? "+ " : "- "}
           {formatRupiah(Math.abs(netCashflow))}
         </p>
+
+        {savingsRatePct !== null && (
+          <p className="text-[11px] text-white/85 mt-1">
+            Savings rate: <b>{savingsRatePct}%</b> dari uang masuk periode ini
+          </p>
+        )}
 
         <div className="grid grid-cols-2 gap-2.5 mt-4">
           <div className="bg-white/20 backdrop-blur-sm rounded-2xl p-3">
@@ -853,28 +958,212 @@ export default function RencanaPage() {
             </p>
           </div>
         </div>
+
+        {totalIncome === 0 && totalExpense > 0 && walletBalanceTotal > 0 && (
+          <p className="text-[10px] text-white/85 mt-3 bg-slate-950/20 rounded-xl px-3 py-2">
+            Belum ada catatan <b>income</b> di periode ini, sehingga arus kas bersih minus walau saldo dompet masih ada (mis. saldo awal / top-up di luar arus kas).
+          </p>
+        )}
       </section>
 
-      {/* #1 AI Financial Advisor */}
+      {/* History Bulanan (1 Button di Kontainer + Detail Expand) */}
+      <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <History className="w-4 h-4 shrink-0" style={{ color: persona.accent }} />
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold leading-tight">History Bulan</h2>
+              <p className="text-[10px] text-slate-400 truncate">
+                {period === "all"
+                  ? `${monthHistory.length} siklus tersedia`
+                  : `Aktif: ${formatMonthTitleId(activeCycle.key)}`}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsHistoryOpen((prev) => {
+                const next = !prev;
+                if (next && !expandedCycleKey) {
+                  setExpandedCycleKey(activeCycle.key);
+                }
+                return next;
+              });
+            }}
+            style={{
+              backgroundColor: persona.accentSoft,
+              color: persona.accentText,
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 active:scale-95 transition-transform"
+          >
+            <span>{isHistoryOpen ? "Sembunyikan" : `Lihat (${monthHistory.length})`}</span>
+            <ChevronRight
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                isHistoryOpen ? "rotate-90" : ""
+              }`}
+            />
+          </button>
+        </div>
+
+        <AnimatePresence initial={false}>
+          {isHistoryOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22 }}
+              className="overflow-hidden"
+            >
+              <div className="space-y-2 pt-3">
+                {monthHistory.map((row) => {
+                  const isSelected =
+                    period === "cycle" && row.cycle.key === activeCycle.key;
+                  const isExpanded = expandedCycleKey === row.cycle.key;
+                  const savingsRate =
+                    row.income > 0
+                      ? Math.round(((row.income - row.expense) / row.income) * 100)
+                      : null;
+
+                  return (
+                    <div
+                      key={row.cycle.key}
+                      style={
+                        isSelected
+                          ? {
+                              borderColor: persona.accent,
+                              backgroundColor: persona.accentSoft,
+                            }
+                          : undefined
+                      }
+                      className={`rounded-2xl border transition-all overflow-hidden ${
+                        isSelected ? "" : "bg-slate-50 border-slate-100"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedCycleKey((prev) =>
+                            prev === row.cycle.key ? null : row.cycle.key
+                          )
+                        }
+                        className="w-full text-left p-3 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-extrabold text-slate-800 truncate">
+                              {formatMonthTitleId(row.cycle.key)}
+                            </p>
+                            {isSelected && (
+                              <span
+                                style={{ backgroundColor: persona.accent }}
+                                className="text-[9px] font-extrabold text-white px-1.5 py-0.5 rounded-full"
+                              >
+                                Aktif
+                              </span>
+                            )}
+                            {row.expenseDeltaPct !== null && (
+                              <span
+                                className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${
+                                  row.expenseDeltaPct <= 0
+                                    ? "bg-emerald-100 text-emerald-700"
+                                    : "bg-rose-100 text-rose-700"
+                                }`}
+                              >
+                                {row.expenseDeltaPct > 0 ? "+" : ""}
+                                {row.expenseDeltaPct}% keluar
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                            {row.cycle.rangeLabel} • Net{" "}
+                            <span
+                              className={
+                                row.net >= 0
+                                  ? "text-emerald-600 font-bold"
+                                  : "text-rose-600 font-bold"
+                              }
+                            >
+                              {row.net >= 0 ? "+" : "-"}
+                              {formatRupiah(Math.abs(row.net))}
+                            </span>
+                          </p>
+                        </div>
+
+                        <ChevronRight
+                          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                            isExpanded ? "rotate-90" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {isExpanded && (
+                        <div className="px-3 pb-3 pt-1 border-t border-slate-200/60 space-y-2.5 text-[11px]">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="bg-white/90 rounded-xl p-2">
+                              <p className="text-[10px] text-slate-400">Uang Masuk</p>
+                              <p className="font-extrabold text-emerald-600 tabular-nums">
+                                {formatRupiah(row.income)}
+                              </p>
+                            </div>
+                            <div className="bg-white/90 rounded-xl p-2">
+                              <p className="text-[10px] text-slate-400">Uang Keluar</p>
+                              <p className="font-extrabold text-slate-800 tabular-nums">
+                                {formatRupiah(row.expense)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between text-[10px] text-slate-500 px-0.5">
+                            <span>{row.txCount} transaksi tercatat</span>
+                            <span>
+                              {savingsRate !== null
+                                ? `Savings rate: ${savingsRate}%`
+                                : "Belum ada income"}
+                            </span>
+                          </div>
+
+                          {!isSelected && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCycleKey(row.cycle.key);
+                                setPeriod("cycle");
+                                showToast(
+                                  `Fokus ke ${formatMonthTitleId(row.cycle.key)}`
+                                );
+                              }}
+                              style={{ backgroundColor: persona.accent }}
+                              className="w-full py-2 rounded-xl text-white text-[11px] font-bold active:scale-[0.99] transition-transform"
+                            >
+                              Gunakan Siklus Ini
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {/* AI Financial Advisor */}
       <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <div
-              style={{
-                backgroundColor: persona.accentSoft,
-                color: persona.accent,
-              }}
+              style={{ backgroundColor: persona.accentSoft, color: persona.accent }}
               className="w-8 h-8 rounded-xl flex items-center justify-center"
             >
               <Bot className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold leading-tight">
-                AI Financial Advisor
-              </h2>
-              <p className="text-[10px] text-slate-400">
-                Analisa & roast ala {persona.name}
-              </p>
+              <h2 className="text-sm font-extrabold leading-tight">AI Financial Advisor</h2>
+              <p className="text-[10px] text-slate-400">Analisa & roast ala {persona.name}</p>
             </div>
           </div>
 
@@ -896,15 +1185,10 @@ export default function RencanaPage() {
 
         {advisor ? (
           <div className="space-y-2.5">
-            <p className="text-xs text-slate-700 leading-relaxed">
-              {advisor.summary}
-            </p>
+            <p className="text-xs text-slate-700 leading-relaxed">{advisor.summary}</p>
             {advisor.roast && (
               <div
-                style={{
-                  backgroundColor: persona.accentSoft,
-                  color: persona.accentText,
-                }}
+                style={{ backgroundColor: persona.accentSoft, color: persona.accentText }}
                 className="rounded-2xl p-3 text-xs font-bold"
               >
                 “{advisor.roast}”
@@ -913,10 +1197,7 @@ export default function RencanaPage() {
             {advisor.tips.length > 0 && (
               <ul className="space-y-1.5 pt-1">
                 {advisor.tips.map((tip, idx) => (
-                  <li
-                    key={idx}
-                    className="flex items-start gap-2 text-xs text-slate-600"
-                  >
+                  <li key={idx} className="flex items-start gap-2 text-xs text-slate-600">
                     <Check
                       className="w-3.5 h-3.5 shrink-0 mt-0.5 stroke-[3]"
                       style={{ color: persona.accent }}
@@ -929,29 +1210,22 @@ export default function RencanaPage() {
           </div>
         ) : (
           <p className="text-xs text-slate-400 text-center py-2">
-            Tekan <b>Analisa</b> untuk melihat evaluasi pengeluaran & tips hemat
-            otomatis dari AI.
+            Tekan <b>Analisa</b> untuk melihat evaluasi pengeluaran & tips hemat otomatis dari AI.
           </p>
         )}
       </section>
 
-      {/* #3 Tagihan Rutin (Recurring Bills) */}
+      {/* Tagihan Rutin */}
       <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <CalendarClock
-              className="w-4 h-4"
-              style={{ color: persona.accent }}
-            />
+            <CalendarClock className="w-4 h-4" style={{ color: persona.accent }} />
             <h2 className="text-sm font-extrabold">Tagihan Rutin</h2>
           </div>
           <button
             type="button"
             onClick={() => setIsBillModalOpen(true)}
-            style={{
-              backgroundColor: persona.accentSoft,
-              color: persona.accentText,
-            }}
+            style={{ backgroundColor: persona.accentSoft, color: persona.accentText }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold active:scale-95 transition-transform"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -960,30 +1234,20 @@ export default function RencanaPage() {
         </div>
 
         {bills.length === 0 ? (
-          <p className="text-xs text-slate-400 text-center py-4">
-            Belum ada tagihan rutin bulanan.
-          </p>
+          <p className="text-xs text-slate-400 text-center py-4">Belum ada tagihan rutin bulanan.</p>
         ) : (
           <div className="space-y-2.5">
             {bills.map((bill) => {
-              const isPaid = Boolean(
-                currentMonth && bill.lastPaidMonth === currentMonth
-              );
+              const isPaid = Boolean(activeCycle.key && bill.lastPaidMonth === activeCycle.key);
               return (
                 <div
                   key={bill.id}
                   className="rounded-2xl bg-slate-50 p-3 flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <BillBrandBadge
-                      name={bill.name}
-                      isPaid={isPaid}
-                      size="sm"
-                    />
+                    <BillBrandBadge name={bill.name} isPaid={isPaid} size="sm" />
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-slate-800 truncate">
-                        {bill.name}
-                      </p>
+                      <p className="text-xs font-extrabold text-slate-800 truncate">{bill.name}</p>
                       <p className="text-[11px] text-slate-500 tabular-nums">
                         {formatRupiah(bill.amount)} • Tgl {bill.dueDay}
                       </p>
@@ -1021,7 +1285,7 @@ export default function RencanaPage() {
         )}
       </section>
 
-      {/* #2 Chart Trend 7 Hari Terakhir */}
+      {/* Chart Trend 7 Hari Terakhir */}
       <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
@@ -1034,10 +1298,7 @@ export default function RencanaPage() {
               Masuk
             </span>
             <span className="inline-flex items-center gap-1">
-              <span
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: persona.accent }}
-              />
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: persona.accent }} />
               Keluar
             </span>
           </div>
@@ -1046,49 +1307,29 @@ export default function RencanaPage() {
         <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
           {chartData.items.map((item) => {
             const incPct =
-              item.income > 0
-                ? Math.max(12, Math.round((item.income / chartData.maxVal) * 100))
-                : 4;
+              item.income > 0 ? Math.max(12, Math.round((item.income / chartData.maxVal) * 100)) : 4;
             const expPct =
-              item.expense > 0
-                ? Math.max(
-                    12,
-                    Math.round((item.expense / chartData.maxVal) * 100)
-                  )
-                : 4;
+              item.expense > 0 ? Math.max(12, Math.round((item.expense / chartData.maxVal) * 100)) : 4;
             return (
-              <div
-                key={item.key}
-                className="flex flex-col items-center justify-end h-full gap-1.5"
-              >
+              <div key={item.key} className="flex flex-col items-center justify-end h-full gap-1.5">
                 <div className="flex items-end justify-center gap-1 w-full h-20">
                   <motion.div
                     initial={{ height: 0 }}
                     animate={{ height: `${incPct}%` }}
                     transition={{ duration: 0.45 }}
                     title={`Masuk: ${formatRupiah(item.income)}`}
-                    className={`w-2 rounded-full ${
-                      item.income > 0 ? "bg-emerald-500" : "bg-slate-100"
-                    }`}
+                    className={`w-2 rounded-full ${item.income > 0 ? "bg-emerald-500" : "bg-slate-100"}`}
                   />
                   <motion.div
                     initial={{ height: 0 }}
                     animate={{ height: `${expPct}%` }}
                     transition={{ duration: 0.45 }}
                     title={`Keluar: ${formatRupiah(item.expense)}`}
-                    style={
-                      item.expense > 0
-                        ? { backgroundColor: persona.accent }
-                        : undefined
-                    }
-                    className={`w-2 rounded-full ${
-                      item.expense > 0 ? "" : "bg-slate-100"
-                    }`}
+                    style={item.expense > 0 ? { backgroundColor: persona.accent } : undefined}
+                    className={`w-2 rounded-full ${item.expense > 0 ? "" : "bg-slate-100"}`}
                   />
                 </div>
-                <span className="text-[10px] font-bold text-slate-400">
-                  {item.label}
-                </span>
+                <span className="text-[10px] font-bold text-slate-400">{item.label}</span>
               </div>
             );
           })}
@@ -1103,9 +1344,7 @@ export default function RencanaPage() {
         </div>
 
         {loading ? (
-          <p className="text-xs text-slate-400 py-4 text-center">
-            Menghitung kategori...
-          </p>
+          <p className="text-xs text-slate-400 py-4 text-center">Menghitung kategori...</p>
         ) : topCategories.length === 0 ? (
           <p className="text-xs text-slate-400 py-4 text-center">
             Belum ada pengeluaran pada periode ini.
@@ -1118,9 +1357,7 @@ export default function RencanaPage() {
                   <span className="font-bold text-slate-700">{cat.name}</span>
                   <span className="font-extrabold tabular-nums text-slate-800">
                     {formatRupiah(cat.amount)}{" "}
-                    <span className="text-[10px] font-semibold text-slate-400">
-                      ({cat.pct}%)
-                    </span>
+                    <span className="text-[10px] font-semibold text-slate-400">({cat.pct}%)</span>
                   </span>
                 </div>
                 <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -1138,7 +1375,7 @@ export default function RencanaPage() {
         )}
       </section>
 
-      {/* Target Tabungan (Goals) */}
+      {/* Target Tabungan */}
       <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)]">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
@@ -1148,10 +1385,7 @@ export default function RencanaPage() {
           <button
             type="button"
             onClick={() => setIsGoalModalOpen(true)}
-            style={{
-              backgroundColor: persona.accentSoft,
-              color: persona.accentText,
-            }}
+            style={{ backgroundColor: persona.accentSoft, color: persona.accentText }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold active:scale-95 transition-transform"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -1166,30 +1400,19 @@ export default function RencanaPage() {
         ) : (
           <div className="space-y-3">
             {goals.map((g) => {
-              const pct = Math.min(
-                100,
-                Math.round((g.current / g.target) * 100)
-              );
+              const pct = Math.min(100, Math.round((g.current / g.target) * 100));
               return (
-                <div
-                  key={g.id}
-                  className="rounded-2xl bg-slate-50 p-3.5 space-y-2"
-                >
+                <div key={g.id} className="rounded-2xl bg-slate-50 p-3.5 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <div
-                        style={{
-                          backgroundColor: persona.accentSoft,
-                          color: persona.accent,
-                        }}
+                        style={{ backgroundColor: persona.accentSoft, color: persona.accent }}
                         className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
                       >
                         <PiggyBank className="w-4 h-4" />
                       </div>
                       <div>
-                        <p className="text-xs font-extrabold text-slate-800">
-                          {g.title}
-                        </p>
+                        <p className="text-xs font-extrabold text-slate-800">{g.title}</p>
                         <p className="text-[11px] text-slate-500 tabular-nums">
                           {formatRupiah(g.current)} / {formatRupiah(g.target)}
                         </p>
@@ -1207,19 +1430,13 @@ export default function RencanaPage() {
 
                   <div className="w-full h-2 bg-white rounded-full overflow-hidden">
                     <div
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: persona.accent,
-                      }}
+                      style={{ width: `${pct}%`, backgroundColor: persona.accent }}
                       className="h-full rounded-full transition-all duration-300"
                     />
                   </div>
 
                   <div className="flex items-center justify-between pt-0.5">
-                    <span
-                      style={{ color: persona.accentText }}
-                      className="text-[11px] font-extrabold"
-                    >
+                    <span style={{ color: persona.accentText }} className="text-[11px] font-extrabold">
                       {pct}% tercapai
                     </span>
                     <div className="flex gap-1.5">
@@ -1246,6 +1463,69 @@ export default function RencanaPage() {
         )}
       </section>
 
+      {/* Modal Pengaturan Tanggal Reset Siklus */}
+      <AnimatePresence>
+        {isCycleModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-base font-extrabold">Reset Siklus Arus Kas</h2>
+                <button
+                  type="button"
+                  onClick={() => setIsCycleModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSaveCycleDay} className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1.5 px-1">
+                    Mulai siklus baru setiap tanggal (1–28)
+                  </label>
+                  <select
+                    value={draftCycleDay}
+                    onChange={(e) => setDraftCycleDay(Number(e.target.value))}
+                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                  >
+                    {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                      <option key={d} value={d}>
+                        Tanggal {d} {d === 1 ? "(Awal bulan kalender)" : "(Siklus gajian/custom)"}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-slate-500 mt-2 px-1">
+                    Preview siklus aktif:{" "}
+                    <b>{buildCycleWindow(previewAnchor, draftCycleDay).rangeLabel}</b>
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2"
+                >
+                  <Check className="w-4 h-4 text-[#FFC34D] stroke-[3]" />
+                  <span>Simpan Siklus</span>
+                </button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Modal Tambah Tagihan Rutin */}
       <AnimatePresence>
         {isBillModalOpen && (
@@ -1265,9 +1545,7 @@ export default function RencanaPage() {
             >
               <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-extrabold">
-                  Tagihan Rutin Baru
-                </h2>
+                <h2 className="text-base font-extrabold">Tagihan Rutin Baru</h2>
                 <button
                   type="button"
                   onClick={() => setIsBillModalOpen(false)}
@@ -1280,13 +1558,9 @@ export default function RencanaPage() {
                 <div className="flex items-center gap-3 bg-white/80 rounded-2xl px-3.5 py-2.5 border border-slate-100">
                   <BillBrandBadge name={billName} size="md" />
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase">
-                      Logo Terdeteksi
-                    </p>
+                    <p className="text-[11px] font-bold text-slate-400 uppercase">Logo Terdeteksi</p>
                     <p className="text-xs font-extrabold text-slate-800 truncate">
-                      {billName.trim()
-                        ? detectedBillBrand.label
-                        : "Ketik nama layanan (mis. Spotify)"}
+                      {billName.trim() ? detectedBillBrand.label : "Ketik nama layanan (mis. Spotify)"}
                     </p>
                   </div>
                 </div>
@@ -1309,16 +1583,12 @@ export default function RencanaPage() {
                     Nominal Tagihan (Rp)
                   </label>
                   <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
-                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
-                      Rp
-                    </span>
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">Rp</span>
                     <input
                       type="text"
                       inputMode="numeric"
                       value={billAmount}
-                      onChange={(e) =>
-                        setBillAmount(formatThousandsId(e.target.value))
-                      }
+                      onChange={(e) => setBillAmount(formatThousandsId(e.target.value))}
                       placeholder="0"
                       className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
                     />
@@ -1385,9 +1655,7 @@ export default function RencanaPage() {
               <div className="bg-white rounded-3xl p-4 shadow-sm mb-4 flex items-center gap-3">
                 <BillBrandBadge name={payingBill.name} size="md" />
                 <div>
-                  <p className="text-xs font-bold text-slate-400">
-                    {payingBill.name}
-                  </p>
+                  <p className="text-xs font-bold text-slate-400">{payingBill.name}</p>
                   <p className="text-2xl font-extrabold tabular-nums mt-0.5">
                     {formatRupiah(payingBill.amount)}
                   </p>
@@ -1444,9 +1712,7 @@ export default function RencanaPage() {
             >
               <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-extrabold">
-                  Target Tabungan Baru
-                </h2>
+                <h2 className="text-base font-extrabold">Target Tabungan Baru</h2>
                 <button
                   type="button"
                   onClick={() => setIsGoalModalOpen(false)}
@@ -1473,16 +1739,12 @@ export default function RencanaPage() {
                     Nominal Target (Rp)
                   </label>
                   <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
-                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
-                      Rp
-                    </span>
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">Rp</span>
                     <input
                       type="text"
                       inputMode="numeric"
                       value={goalTarget}
-                      onChange={(e) =>
-                        setGoalTarget(formatThousandsId(e.target.value))
-                      }
+                      onChange={(e) => setGoalTarget(formatThousandsId(e.target.value))}
                       placeholder="0"
                       className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
                     />
@@ -1493,16 +1755,12 @@ export default function RencanaPage() {
                     Saldo Awal Terkumpul (Opsional)
                   </label>
                   <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
-                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">
-                      Rp
-                    </span>
+                    <span className="text-sm font-extrabold text-slate-400 mr-1.5">Rp</span>
                     <input
                       type="text"
                       inputMode="numeric"
                       value={goalCurrent}
-                      onChange={(e) =>
-                        setGoalCurrent(formatThousandsId(e.target.value))
-                      }
+                      onChange={(e) => setGoalCurrent(formatThousandsId(e.target.value))}
                       placeholder="0"
                       className="w-full text-sm font-bold text-slate-800 focus:outline-none tabular-nums"
                     />
