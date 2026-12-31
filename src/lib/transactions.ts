@@ -23,7 +23,25 @@ export interface NormalizedTransaction {
   note?: string | null;
   merchant?: string | null;
   transaction_date: string;
+  created_at?: string | null;
+  wallet_id?: string | null;
   categories: CategoryRef | null;
+}
+
+function toLocalDateString(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function sanitizeDateOnly(raw?: string | null): string {
+  if (!raw) return toLocalDateString();
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+  if (match) return match[1];
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return toLocalDateString();
+  return toLocalDateString(parsed);
 }
 
 function normalizeType(raw: unknown): TransactionType {
@@ -69,6 +87,8 @@ export function normalizeTransactions(rows: unknown): NormalizedTransaction[] {
       merchant: typeof r.merchant === "string" ? r.merchant : null,
       transaction_date:
         typeof r.transaction_date === "string" ? r.transaction_date : "",
+      created_at: typeof r.created_at === "string" ? r.created_at : null,
+      wallet_id: typeof r.wallet_id === "string" ? r.wallet_id : null,
       categories: normalizeCategory(r.categories),
     };
   });
@@ -100,9 +120,10 @@ export async function getRecentTransactions(
   const { data, error } = await supabase
     .from("transactions")
     .select(
-      "id, type, amount, voucher_saved, note, merchant, transaction_date, categories(name)"
+      "id, type, amount, voucher_saved, note, merchant, transaction_date, created_at, wallet_id, categories(name)"
     )
     .order("transaction_date", { ascending: false })
+    .order("created_at", { ascending: false })
     .limit(limit);
 
   if (error) {
@@ -158,7 +179,10 @@ export async function adjustWalletBalance(walletId: string, delta: number) {
   if (updErr) throw new Error(updErr.message);
 }
 
-export async function saveTransaction(tx: ParsedTransaction, walletId: string) {
+export async function saveTransaction(
+  tx: ParsedTransaction & { transaction_date?: string | null },
+  walletId: string
+) {
   const supabase = createClient();
   const {
     data: { user },
@@ -196,7 +220,8 @@ export async function saveTransaction(tx: ParsedTransaction, walletId: string) {
     category = newCat;
   }
 
-  // 2. Simpan transaksi
+  // 2. Simpan transaksi (pakai tanggal struk/override bila ada, default tanggal lokal)
+  const effectiveTxDate = sanitizeDateOnly(tx.transaction_date);
   const { error: txErr } = await supabase.from("transactions").insert({
     user_id: user.id,
     wallet_id: walletId,
@@ -207,6 +232,7 @@ export async function saveTransaction(tx: ParsedTransaction, walletId: string) {
     merchant: tx.merchant ?? null,
     note: tx.note,
     source: tx.source,
+    transaction_date: effectiveTxDate,
   });
   if (txErr) throw new Error(txErr.message);
 
@@ -216,8 +242,8 @@ export async function saveTransaction(tx: ParsedTransaction, walletId: string) {
     await adjustWalletBalance(walletId, delta);
   }
 
-  // 4. Update Streak harian
-  const today = new Date().toISOString().split("T")[0];
+  // 4. Update Streak harian (pakai tanggal lokal)
+  const today = toLocalDateString();
   const { data: streak } = await supabase
     .from("user_streaks")
     .select("*")
@@ -232,9 +258,7 @@ export async function saveTransaction(tx: ParsedTransaction, walletId: string) {
       last_logged_date: today,
     });
   } else if (streak.last_logged_date !== today) {
-    const yesterday = new Date(Date.now() - 86400000)
-      .toISOString()
-      .split("T")[0];
+    const yesterday = toLocalDateString(new Date(Date.now() - 86400000));
     const nextStreak =
       streak.last_logged_date === yesterday ? streak.current_streak + 1 : 1;
     await supabase

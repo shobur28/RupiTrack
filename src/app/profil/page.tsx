@@ -30,7 +30,7 @@ import {
   type PersonaId,
 } from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
-import { getStreak } from "@/lib/transactions";
+import { getStreak, getWallets } from "@/lib/transactions";
 import {
   APP_LOCK_EVENT,
   isPinConfigured,
@@ -46,6 +46,8 @@ interface ExportTx {
   merchant: string | null;
   note: string | null;
   source: string | null;
+  wallet_id?: string | null;
+  wallet_name?: string;
   categories: { name: string } | null;
 }
 
@@ -231,16 +233,32 @@ export default function ProfilPage() {
 
     if (!user) throw new Error("Silakan login dulu untuk export data.");
 
-    const { data, error } = await supabase
-      .from("transactions")
-      .select(
-        "transaction_date, type, amount, voucher_saved, merchant, note, source, categories(name)"
-      )
-      .eq("user_id", user.id)
-      .order("transaction_date", { ascending: false });
+    const [txRes, wallets] = await Promise.all([
+      supabase
+        .from("transactions")
+        .select(
+          "transaction_date, type, amount, voucher_saved, merchant, note, source, wallet_id, categories(name)"
+        )
+        .eq("user_id", user.id)
+        .order("transaction_date", { ascending: false }),
+      getWallets(),
+    ]);
 
-    if (error) throw new Error(error.message);
-    return (data as unknown as ExportTx[]) ?? [];
+    if (txRes.error) throw new Error(txRes.error.message);
+
+    const walletMap = new Map<string, string>();
+    for (const w of wallets) {
+      walletMap.set(String(w.id), String(w.name || "Dompet"));
+    }
+
+    const rows = (txRes.data as unknown as ExportTx[]) ?? [];
+    return rows.map((r) => ({
+      ...r,
+      wallet_name:
+        (r.wallet_id && walletMap.get(r.wallet_id)) ||
+        wallets[0]?.name ||
+        "-",
+    }));
   };
 
   const handleExportPdf = async () => {
@@ -281,6 +299,9 @@ export default function ProfilPage() {
           const badgeBg = isIncome ? "#ECFDF5" : persona.accentSoft;
           const badgeText = isIncome ? "#059669" : persona.accentText;
           const catName = r.categories?.name || "Umum";
+          const walletName = (r.wallet_name || "-")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
           const noteText = (r.note || r.merchant || "Transaksi")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;");
@@ -297,6 +318,7 @@ export default function ProfilPage() {
                   ${catName}
                 </span>
               </td>
+              <td style="color:#475569;font-weight:600;white-space:nowrap;">${walletName}</td>
               <td style="text-align:right;font-weight:800;color:${amountColor};font-variant-numeric:tabular-nums;white-space:nowrap;">
                 ${prefix}${formatRupiah(Number(r.amount))}
               </td>
@@ -328,7 +350,7 @@ export default function ProfilPage() {
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
-            .container { max-width: 780px; margin: 0 auto; }
+            .container { max-width: 820px; margin: 0 auto; }
             .hero {
               background: linear-gradient(135deg, ${persona.heroFrom} 0%, ${persona.heroTo} 100%);
               border-radius: 24px;
@@ -370,7 +392,15 @@ export default function ProfilPage() {
             <div class="table-card">
               <div style="font-size:14px;font-weight:800;">Rincian Transaksi (${rows.length})</div>
               <table>
-                <thead><tr><th>Tanggal</th><th>Catatan</th><th>Kategori</th><th style="text-align:right;">Nominal</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Catatan</th>
+                    <th>Kategori</th>
+                    <th>Sumber Dana</th>
+                    <th style="text-align:right;">Nominal</th>
+                  </tr>
+                </thead>
                 <tbody>${rowsHtml}</tbody>
               </table>
             </div>
@@ -403,11 +433,12 @@ export default function ProfilPage() {
         "Tanggal",
         "Tipe",
         "Kategori",
+        "Sumber Dana",
         "Catatan",
         "Merchant",
         "Nominal (Rp)",
         "Hemat Voucher (Rp)",
-        "Sumber",
+        "Sumber Input",
       ];
 
       const escapeCsv = (val: string | number | null | undefined) =>
@@ -419,6 +450,7 @@ export default function ProfilPage() {
             r.transaction_date?.slice(0, 10) || "",
             r.type,
             r.categories?.name || "Umum",
+            r.wallet_name || "-",
             r.note || "",
             r.merchant || "",
             r.amount,
@@ -463,6 +495,7 @@ export default function ProfilPage() {
         "Tanggal",
         "Tipe",
         "Kategori",
+        "Sumber Dana",
         "Catatan",
         "Merchant",
         "Nominal",
@@ -475,6 +508,7 @@ export default function ProfilPage() {
             r.transaction_date?.slice(0, 10) || "",
             r.type,
             r.categories?.name || "Umum",
+            r.wallet_name || "-",
             r.note || "",
             r.merchant || "",
             r.amount,

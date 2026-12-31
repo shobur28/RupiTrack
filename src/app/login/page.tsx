@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -33,6 +33,7 @@ import {
 } from "@/lib/personas";
 
 const AUTO_SLIDE_MS = 3200;
+const RATE_LIMIT_COOLDOWN_SEC = 60;
 
 const LOGIN_COPY: Record<
   PersonaId,
@@ -86,6 +87,19 @@ const LOGIN_COPY: Record<
     glowSecondary: "#86EFAC",
   },
 };
+
+function isRateLimitError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { status?: number; message?: string; code?: string };
+  if (e.status === 429 || e.code === "over_request_rate_limit") return true;
+  const msg = String(e.message || "").toLowerCase();
+  return (
+    msg.includes("429") ||
+    msg.includes("rate limit") ||
+    msg.includes("too many requests") ||
+    msg.includes("failed to fetch")
+  );
+}
 
 function PersonaChip({
   persona,
@@ -299,6 +313,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  const submitLockRef = useRef(false);
 
   const [autoSlide, setAutoSlide] = useState(true);
   const [progressTick, setProgressTick] = useState(0);
@@ -306,6 +324,14 @@ export default function LoginPage() {
   // Onboarding PIN setelah login/register berhasil
   const [isPinPromptOpen, setIsPinPromptOpen] = useState(false);
   const [authedUserId, setAuthedUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = window.setInterval(() => {
+      setCooldownSec((s) => (s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [cooldownSec]);
 
   const applyPersonaSlide = useCallback(
     async (id: PersonaId) => {
@@ -341,7 +367,10 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || loading || cooldownSec > 0) return;
+
     setErrorMsg(null);
+    setInfoMsg(null);
 
     const cleanEmail = email.trim();
     if (!cleanEmail || password.length < 6) {
@@ -349,6 +378,7 @@ export default function LoginPage() {
       return;
     }
 
+    submitLockRef.current = true;
     setLoading(true);
     try {
       const supabase = createClient();
@@ -373,13 +403,11 @@ export default function LoginPage() {
         signedInUserId = data.user?.id ?? null;
 
         if (!data.session) {
-          const { data: signInData, error: signInErr } =
-            await supabase.auth.signInWithPassword({
-              email: cleanEmail,
-              password,
-            });
-          if (signInErr) throw signInErr;
-          signedInUserId = signInData.user?.id ?? signedInUserId;
+          setInfoMsg(
+            "Akun terdaftar. Cek inbox email untuk verifikasi lalu login ulang."
+          );
+          setMode("login");
+          return;
         }
       }
 
@@ -398,11 +426,19 @@ export default function LoginPage() {
 
       finishAuthRedirect();
     } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Autentikasi gagal. Coba lagi."
-      );
+      if (isRateLimitError(err)) {
+        setCooldownSec(RATE_LIMIT_COOLDOWN_SEC);
+        setErrorMsg(
+          `Terlalu banyak percobaan login (429). Tunggu ${RATE_LIMIT_COOLDOWN_SEC} detik lalu coba lagi.`
+        );
+      } else {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Autentikasi gagal. Coba lagi."
+        );
+      }
     } finally {
       setLoading(false);
+      submitLockRef.current = false;
     }
   };
 
@@ -556,6 +592,7 @@ export default function LoginPage() {
                   onClick={() => {
                     setMode(tab.id);
                     setErrorMsg(null);
+                    setInfoMsg(null);
                   }}
                   style={
                     isActive
@@ -581,6 +618,7 @@ export default function LoginPage() {
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Alamat Email"
@@ -601,6 +639,9 @@ export default function LoginPage() {
                 type={showPassword ? "text" : "password"}
                 required
                 minLength={6}
+                autoComplete={
+                  mode === "login" ? "current-password" : "new-password"
+                }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password (min. 6 karakter)"
@@ -624,6 +665,12 @@ export default function LoginPage() {
               </button>
             </div>
 
+            {infoMsg && (
+              <p className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl">
+                {infoMsg}
+              </p>
+            )}
+
             {errorMsg && (
               <p className="text-xs font-bold text-rose-600 bg-rose-50 px-3 py-2 rounded-xl">
                 {errorMsg}
@@ -632,7 +679,7 @@ export default function LoginPage() {
 
             <motion.button
               type="submit"
-              disabled={loading}
+              disabled={loading || cooldownSec > 0}
               whileTap={{ scale: 0.98 }}
               style={{
                 background: `linear-gradient(135deg, #0F172A 0%, ${activePersona.heroTo} 145%)`,
@@ -642,6 +689,8 @@ export default function LoginPage() {
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
+              ) : cooldownSec > 0 ? (
+                <span>Tunggu {cooldownSec}d (Rate Limit)</span>
               ) : (
                 <>
                   <span>

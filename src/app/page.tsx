@@ -7,9 +7,7 @@ import React, {
   useMemo,
   useRef,
 } from "react";
-import NotificationBellDrawer from "@/components/NotificationBellDrawer";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Eye,
@@ -18,10 +16,6 @@ import {
   Wallet,
   BarChart3,
   ArrowRight,
-  Mic,
-  PiggyBank,
-  MoreHorizontal,
-  PlusCircle,
   Utensils,
   Coffee,
   ShoppingBag,
@@ -29,16 +23,15 @@ import {
   Tag,
   Check,
   Sparkles,
-  Landmark,
-  CreditCard,
   X,
   Trash2,
   Loader2,
   Search,
   Pencil,
-  AlertTriangle,
-  Receipt,
+  Copy,
 } from "lucide-react";
+import NotificationBellDrawer from "@/components/NotificationBellDrawer";
+import QuickActionsBar from "@/components/QuickActionsBar";
 import BottomNav from "@/components/BottomNav";
 import { usePersona } from "@/components/PersonaProvider";
 import { DEFAULT_PERSONA, PERSONAS } from "@/lib/personas";
@@ -47,15 +40,20 @@ import {
   getWallets,
   getRecentTransactions,
   getStreak,
-  saveTransaction,
   adjustWalletBalance,
 } from "@/lib/transactions";
-import GamificationHud from "@/components/GamificationHud";
-import SplitBillSheet from "@/components/SplitBillSheet";
-import { playCatatSound } from "@/lib/catatSound";
 
 const BUDGET_LS_KEY = "rupitrack_monthly_budget";
 const DEFAULT_BUDGET_LIMIT = 1_000_000;
+
+const DONUT_PALETTE = [
+  "#16A34A",
+  "#10B981",
+  "#3B82F6",
+  "#8B5CF6",
+  "#F59E0B",
+  "#EC4899",
+];
 
 const formatRupiah = (amount: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -115,6 +113,17 @@ const toTxYearMonth = (rawDate?: string | null) => {
   const parsed = new Date(rawDate);
   if (Number.isNaN(parsed.getTime())) return "";
   return toLocalYearMonth(parsed);
+};
+
+const formatMonthLabel = (ym: string) => {
+  if (!ym) return "Bulan Ini";
+  const [y, m] = ym.split("-");
+  const date = new Date(Number(y), Number(m) - 1, 1);
+  if (Number.isNaN(date.getTime())) return ym;
+  return new Intl.DateTimeFormat("id-ID", {
+    month: "short",
+    year: "numeric",
+  }).format(date);
 };
 
 function AnimatedRupiah({ value }: { value: number }) {
@@ -227,8 +236,21 @@ const extractDisplayName = (user: {
   return token.charAt(0).toUpperCase() + token.slice(1);
 };
 
+const parseTransferTargetWallet = (
+  note: string | null | undefined,
+  wallets: WalletItem[],
+  sourceWalletId?: string | null
+): WalletItem | undefined => {
+  if (!note) return undefined;
+  const match = /->\s*(.+)$/.exec(note);
+  if (!match) return undefined;
+  const targetName = match[1].trim().toLowerCase();
+  return wallets.find(
+    (w) => w.id !== sourceWalletId && w.name.trim().toLowerCase() === targetName
+  );
+};
+
 export default function BerandaPage() {
-  const router = useRouter();
   const { personaId, persona: ctxPersona, isLocked } = usePersona();
   const persona =
     (personaId && personaId in PERSONAS ? PERSONAS[personaId] : ctxPersona) ??
@@ -243,30 +265,20 @@ export default function BerandaPage() {
   const [streakDays, setStreakDays] = useState(0);
   const [loading, setLoading] = useState(true);
   const [triggerCatat, setTriggerCatat] = useState(0);
-  const [isSplitOpen, setIsSplitOpen] = useState(false);
   const [currentMonthPrefix, setCurrentMonthPrefix] = useState("");
+  const [selectedMonthPrefix, setSelectedMonthPrefix] = useState("");
 
-  // Gamification micro-celebration state
-  const [celebrationKey, setCelebrationKey] = useState<string | number | null>(
-    null
-  );
-  const [celebrationLabel, setCelebrationLabel] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [isCategorySeeAllOpen, setIsCategorySeeAllOpen] = useState(false);
 
-  // Smart Budget Alert state (terformat ribuan)
   const [budgetLimit, setBudgetLimit] = useState(DEFAULT_BUDGET_LIMIT);
-  const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
-  const [budgetInput, setBudgetInput] = useState(
-    formatThousandsId(String(DEFAULT_BUDGET_LIMIT))
-  );
 
-  // Search & Filter state (See All)
   const [isSeeAllOpen, setIsSeeAllOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState<"all" | "expense" | "income">(
     "all"
   );
 
-  // Edit Transaksi state (terformat ribuan)
   const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null);
   const [isEditingTx, setIsEditingTx] = useState(false);
   const [editAmount, setEditAmount] = useState("");
@@ -274,18 +286,20 @@ export default function BerandaPage() {
   const [editType, setEditType] = useState<"income" | "expense">("expense");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingTx, setDeletingTx] = useState(false);
+  const [copiedNote, setCopiedNote] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isVoucherOpen, setIsVoucherOpen] = useState(false);
-  const [isStreakOpen, setIsStreakOpen] = useState(false);
 
   useEffect(() => {
     setAvatarFailed(false);
   }, [persona.id]);
 
   useEffect(() => {
-    setCurrentMonthPrefix(toLocalYearMonth(new Date()));
+    const nowYm = toLocalYearMonth(new Date());
+    setCurrentMonthPrefix(nowYm);
+    setSelectedMonthPrefix((prev) => prev || nowYm);
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -300,19 +314,12 @@ export default function BerandaPage() {
     };
   }, []);
 
-  const triggerCelebration = useCallback((label: string) => {
-    setCelebrationLabel(label);
-    setCelebrationKey(Date.now());
-  }, []);
-
   useEffect(() => {
     try {
       const savedBudget = localStorage.getItem(BUDGET_LS_KEY);
       const parsed = savedBudget ? Number(savedBudget) : 0;
       if (Number.isFinite(parsed) && parsed > 0) {
-        const rounded = Math.round(parsed);
-        setBudgetLimit(rounded);
-        setBudgetInput(formatThousandsId(String(rounded)));
+        setBudgetLimit(Math.round(parsed));
       }
     } catch {
       // ignore storage errors
@@ -320,7 +327,9 @@ export default function BerandaPage() {
   }, []);
 
   const loadData = useCallback(async () => {
-    setCurrentMonthPrefix(toLocalYearMonth(new Date()));
+    const nowYm = toLocalYearMonth(new Date());
+    setCurrentMonthPrefix(nowYm);
+    setSelectedMonthPrefix((prev) => prev || nowYm);
     try {
       const supabase = createClient();
       const [authRes, walletRes, txRes, streakRes] = await Promise.allSettled([
@@ -378,6 +387,36 @@ export default function BerandaPage() {
     void loadData();
   }, [loadData]);
 
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    if (currentMonthPrefix) set.add(currentMonthPrefix);
+    for (const tx of transactions) {
+      const ym = toTxYearMonth(tx.transaction_date);
+      if (ym) set.add(ym);
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [transactions, currentMonthPrefix]);
+
+  const activeMonthPrefix = selectedMonthPrefix || currentMonthPrefix;
+
+  const walletMap = useMemo(() => {
+    const map = new Map<string, WalletItem>();
+    for (const w of wallets) {
+      map.set(w.id, w);
+    }
+    return map;
+  }, [wallets]);
+
+  const getWalletLabel = useCallback(
+    (walletId?: string | null) => {
+      if (walletId && walletMap.has(walletId)) {
+        return walletMap.get(walletId)!;
+      }
+      return wallets[0] ?? null;
+    },
+    [walletMap, wallets]
+  );
+
   const totalBalance = useMemo(
     () => wallets.reduce((acc, w) => acc + Number(w.balance || 0), 0),
     [wallets]
@@ -394,23 +433,92 @@ export default function BerandaPage() {
     [voucherTxs]
   );
 
-  const monthlyExpense = useMemo(
+  const monthlyExpenses = useMemo(
     () =>
-      transactions
-        .filter(
-          (t) =>
-            t.type === "expense" &&
-            (!currentMonthPrefix ||
-              toTxYearMonth(t.transaction_date) === currentMonthPrefix)
-        )
-        .reduce((acc, t) => acc + Number(t.amount || 0), 0),
-    [transactions, currentMonthPrefix]
+      transactions.filter(
+        (t) =>
+          t.type === "expense" &&
+          (!activeMonthPrefix ||
+            toTxYearMonth(t.transaction_date) === activeMonthPrefix)
+      ),
+    [transactions, activeMonthPrefix]
   );
 
-  const budgetPct = useMemo(
+  const monthlyExpense = useMemo(
+    () => monthlyExpenses.reduce((acc, t) => acc + Number(t.amount || 0), 0),
+    [monthlyExpenses]
+  );
+
+  const spendingSlices = useMemo(() => {
+    const grouped = new Map<string, { amount: number; count: number }>();
+    for (const tx of monthlyExpenses) {
+      const catName = (tx.categories?.name || "Lain-lain").trim();
+      const prev = grouped.get(catName) ?? { amount: 0, count: 0 };
+      grouped.set(catName, {
+        amount: prev.amount + Math.max(0, Number(tx.amount || 0)),
+        count: prev.count + 1,
+      });
+    }
+
+    const total = Array.from(grouped.values()).reduce(
+      (acc, v) => acc + v.amount,
+      0
+    );
+
+    return Array.from(grouped.entries())
+      .map(([category, v], idx) => ({
+        category,
+        amount: v.amount,
+        count: v.count,
+        pct: total > 0 ? Math.round((v.amount / total) * 100) : 0,
+        share: total > 0 ? v.amount / total : 0,
+        color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [monthlyExpenses]);
+
+  const donutSegments = useMemo(() => {
+    const radius = 34;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+    return spendingSlices.map((slice) => {
+      const dash = Math.max(0, slice.share * circumference);
+      const strokeDashoffset = -offset;
+      offset += dash;
+      return {
+        ...slice,
+        radius,
+        circumference,
+        dash,
+        strokeDashoffset,
+      };
+    });
+  }, [spendingSlices]);
+
+  const activeSlice = useMemo(() => {
+    if (!spendingSlices.length) return null;
+    if (selectedCategory) {
+      return (
+        spendingSlices.find((s) => s.category === selectedCategory) ??
+        spendingSlices[0]
+      );
+    }
+    return spendingSlices[0];
+  }, [spendingSlices, selectedCategory]);
+
+  const topThreeSlices = useMemo(
+    () => spendingSlices.slice(0, 3),
+    [spendingSlices]
+  );
+
+  const quickTopCategories = useMemo(
     () =>
-      budgetLimit > 0 ? Math.round((monthlyExpense / budgetLimit) * 100) : 0,
-    [monthlyExpense, budgetLimit]
+      topThreeSlices.map((s) => ({
+        category: s.category,
+        amount: s.amount,
+        pct: s.pct,
+      })),
+    [topThreeSlices]
   );
 
   const latestFiveTx = useMemo(() => transactions.slice(0, 5), [transactions]);
@@ -419,14 +527,16 @@ export default function BerandaPage() {
     const q = searchQuery.trim().toLowerCase();
     return transactions.filter((t) => {
       const matchType = filterType === "all" || t.type === filterType;
+      const walletName = getWalletLabel(t.wallet_id)?.name || "";
       const matchQuery =
         !q ||
         (t.note || "").toLowerCase().includes(q) ||
         (t.merchant || "").toLowerCase().includes(q) ||
-        (t.categories?.name || "").toLowerCase().includes(q);
+        (t.categories?.name || "").toLowerCase().includes(q) ||
+        walletName.toLowerCase().includes(q);
       return matchType && matchQuery;
     });
-  }, [transactions, filterType, searchQuery]);
+  }, [transactions, filterType, searchQuery, getWalletLabel]);
 
   const handleMascotTap = () => {
     const tip = persona.tips[Math.floor(Math.random() * persona.tips.length)];
@@ -436,9 +546,21 @@ export default function BerandaPage() {
   const openTxDetail = (tx: TransactionItem) => {
     setSelectedTx(tx);
     setIsEditingTx(false);
+    setCopiedNote(false);
     setEditAmount(formatThousandsId(String(Math.round(Number(tx.amount || 0)))));
     setEditNote((tx.note || tx.merchant || "").slice(0, 120));
     setEditType(tx.type === "income" ? "income" : "expense");
+  };
+
+  const handleCopyNote = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedNote(true);
+      showToast("Catatan disalin ke clipboard.");
+      window.setTimeout(() => setCopiedNote(false), 1400);
+    } catch {
+      showToast("Gagal menyalin catatan.");
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -488,7 +610,6 @@ export default function BerandaPage() {
       setSelectedTx(null);
       setIsEditingTx(false);
       showToast("Transaksi berhasil diperbarui!");
-      triggerCelebration("Transaksi diupdate & saldo sinkron.");
       await loadData();
     } catch (err: unknown) {
       showToast(
@@ -515,13 +636,28 @@ export default function BerandaPage() {
         .eq("user_id", user.id);
       if (error) throw new Error(error.message);
 
-      const targetWallet = tx.wallet_id
-        ? wallets.find((w) => w.id === tx.wallet_id)
-        : undefined;
-      if (targetWallet && tx.type !== "transfer") {
-        const refund =
-          tx.type === "income" ? -Number(tx.amount) : Number(tx.amount);
-        await adjustWalletBalance(targetWallet.id, refund);
+      const amt = Number(tx.amount || 0);
+      if (tx.type === "transfer") {
+        const srcWallet = tx.wallet_id
+          ? wallets.find((w) => w.id === tx.wallet_id)
+          : undefined;
+        const dstWallet = parseTransferTargetWallet(
+          tx.note,
+          wallets,
+          tx.wallet_id
+        );
+        if (srcWallet && dstWallet && amt > 0) {
+          await adjustWalletBalance(srcWallet.id, amt);
+          await adjustWalletBalance(dstWallet.id, -amt);
+        }
+      } else {
+        const targetWallet = tx.wallet_id
+          ? wallets.find((w) => w.id === tx.wallet_id)
+          : undefined;
+        if (targetWallet) {
+          const refund = tx.type === "income" ? -amt : amt;
+          await adjustWalletBalance(targetWallet.id, refund);
+        }
       }
 
       setSelectedTx(null);
@@ -536,67 +672,17 @@ export default function BerandaPage() {
     }
   };
 
-  const handleSaveBudget = (e: React.FormEvent) => {
-    e.preventDefault();
-    const val = parseThousandsId(budgetInput);
-    if (!val || val <= 0) {
-      showToast("Masukkan batas budget yang valid.");
-      return;
-    }
-    setBudgetLimit(val);
-    setBudgetInput(formatThousandsId(String(val)));
-    try {
-      localStorage.setItem(BUDGET_LS_KEY, String(val));
-    } catch {
-      // ignore storage errors
-    }
-    setIsBudgetModalOpen(false);
-    showToast("Batas budget bulanan diperbarui!");
-  };
-
-  const handleRecordSplitShare = async (payload: {
-    title: string;
-    amount: number;
-    merchant?: string;
-  }) => {
-    if (wallets.length === 0) {
-      playCatatSound("error", { personaId: persona.id, streakDays });
-      showToast("Tambahkan minimal 1 dompet dulu di tab Dompet.");
-      return;
-    }
-
-    const safeAmount = Math.round(Number(payload.amount));
-    if (!Number.isFinite(safeAmount) || safeAmount <= 0) {
-      playCatatSound("error", { personaId: persona.id, streakDays });
-      showToast("Nominal split bill tidak valid.");
-      return;
-    }
-
-    try {
-      await saveTransaction(
-        {
-          type: "expense",
-          amount: safeAmount,
-          note: payload.title.trim().slice(0, 120) || "Split Bill",
-          merchant: payload.merchant?.trim().slice(0, 80),
-          category: "Makanan & Minuman",
-          source: "manual",
-          wallet_id: wallets[0].id,
-        },
-        wallets[0].id
-      );
-      playCatatSound("coin_drop", { personaId: persona.id, streakDays });
-      showToast(`Porsi split bill ${formatRupiah(safeAmount)} tercatat!`);
-      triggerCelebration("Split bill tercatat & saldo tersinkron.");
-      setIsSplitOpen(false);
-      await loadData();
-    } catch (err: unknown) {
-      playCatatSound("error", { personaId: persona.id, streakDays });
-      showToast(
-        err instanceof Error ? err.message : "Gagal mencatat porsi split bill."
-      );
-    }
-  };
+  const selectedTxWallet = selectedTx
+    ? getWalletLabel(selectedTx.wallet_id)
+    : null;
+  const selectedTxNote = selectedTx?.note || selectedTx?.merchant || "";
+  const selectedTxItems = useMemo(() => {
+    if (!selectedTxNote.includes(",")) return [];
+    return selectedTxNote
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }, [selectedTxNote]);
 
   return (
     <motion.main
@@ -726,20 +812,9 @@ export default function BerandaPage() {
                   className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
                 >
                   <BarChart3 className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Insight</span>
+                  <span>Rencana</span>
                   <ArrowRight className="w-3 h-3 text-slate-500" />
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playCatatSound("tap", { personaId: persona.id, streakDays });
-                    setIsSplitOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 bg-white px-3 py-1.5 rounded-full text-xs font-semibold shadow-[0_4px_16px_rgba(30,41,59,0.04)] active:scale-95 transition-transform"
-                >
-                  <Receipt className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Split Bill</span>
-                </button>
               </div>
             </div>
 
@@ -772,188 +847,278 @@ export default function BerandaPage() {
             </motion.button>
           </motion.section>
 
-          {/* Grid 4 Aksi Cepat */}
-          <motion.section
-            variants={cardVariants}
-            className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)]"
-          >
-            <div className="grid grid-cols-4 gap-2">
-              <Link
-                href="/dompet"
-                className="flex flex-col items-center gap-2 active:scale-90 transition-transform"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-[#2ECC71] text-white flex items-center justify-center shadow-sm">
-                  <PlusCircle className="w-6 h-6" />
-                </div>
-                <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
-                  Isi Saldo
-                </span>
-              </Link>
-
-              <motion.button
-                whileTap={{ scale: 0.88 }}
-                type="button"
-                onClick={() => setTriggerCatat((n) => n + 1)}
-                className="flex flex-col items-center gap-2"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-[#8E6CEF] text-white flex items-center justify-center shadow-sm">
-                  <Mic className="w-6 h-6" />
-                </div>
-                <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
-                  Catat Suara
-                </span>
-              </motion.button>
-
-              <Link
-                href="/rencana"
-                className="flex flex-col items-center gap-2 active:scale-90 transition-transform"
-              >
-                <div
-                  style={{ backgroundColor: persona.accent }}
-                  className="w-12 h-12 rounded-2xl text-white flex items-center justify-center shadow-sm"
-                >
-                  <PiggyBank className="w-6 h-6" />
-                </div>
-                <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
-                  Nabung
-                </span>
-              </Link>
-
-              <Link
-                href="/profil"
-                className="flex flex-col items-center gap-2 active:scale-90 transition-transform"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-[#FFC34D] text-white flex items-center justify-center shadow-sm">
-                  <MoreHorizontal className="w-6 h-6" />
-                </div>
-                <span className="text-[11px] font-semibold text-slate-700 text-center leading-tight">
-                  Lainnya
-                </span>
-              </Link>
-            </div>
+          {/* Grid 4 Aksi Cepat — Opsi 2 + AI Advice */}
+          <motion.section variants={cardVariants}>
+            <QuickActionsBar
+              wallets={wallets}
+              monthlyBudget={budgetLimit}
+              monthlyExpense={monthlyExpense}
+              topCategories={quickTopCategories}
+              onDone={(msg) => showToast(msg)}
+              onRefresh={() => void loadData()}
+            />
           </motion.section>
 
-          {/* Merged Gamification HUD */}
-          <motion.div variants={cardVariants}>
-            <GamificationHud
-              personaId={persona.id}
-              personaName={persona.name}
-              mascotEmoji={persona.mascotEmoji}
-              heroFrom={persona.heroFrom}
-              heroTo={persona.heroTo}
-              accentColor={persona.accent}
-              accentSoft={persona.accentSoft}
-              transactions={transactions}
-              monthlyBudget={budgetLimit}
-              initialStreakDays={streakDays}
-              celebrationKey={celebrationKey}
-              celebrationLabel={celebrationLabel}
-              onOpenStreakDetail={() => setIsStreakOpen(true)}
-              onQuestAction={(action) => {
-                if (action === "wallet") {
-                  router.push("/dompet");
-                  return;
-                }
-                if (action === "receipt") {
-                  setTriggerCatat((n) => n + 1);
-                  return;
-                }
-                setSearchQuery("");
-                setFilterType("expense");
-                setIsSeeAllOpen(true);
-              }}
-            />
-          </motion.div>
+          {/* Top Kategori Pengeluaran Interaktif + Selector Bulan */}
+          <motion.section
+            variants={cardVariants}
+            className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] space-y-3.5"
+          >
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  style={{
+                    backgroundColor: persona.accentSoft,
+                    color: persona.accent,
+                  }}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                >
+                  <BarChart3 className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-black text-slate-900 truncate">
+                    Top Kategori Pengeluaran
+                  </h2>
+                  <p className="text-[10px] font-bold text-slate-400">
+                    Rekap bulanan · {formatMonthLabel(activeMonthPrefix)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                {availableMonths.length > 1 && (
+                  <select
+                    aria-label="Pilih bulan pengeluaran"
+                    value={activeMonthPrefix}
+                    onChange={(e) => {
+                      setSelectedCategory(null);
+                      setSelectedMonthPrefix(e.target.value);
+                    }}
+                    className="bg-slate-50 border border-slate-200 rounded-full px-2.5 py-1 text-[11px] font-bold text-slate-700 focus:outline-none"
+                  >
+                    {availableMonths.map((ym) => (
+                      <option key={ym} value={ym}>
+                        {ym === currentMonthPrefix
+                          ? `${formatMonthLabel(ym)} (Ini)`
+                          : formatMonthLabel(ym)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <span className="text-xs font-extrabold text-slate-500 tabular-nums">
+                  Total {hideBalance ? "Rp ••••••" : formatRupiah(monthlyExpense)}
+                </span>
+
+                {spendingSlices.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCategorySeeAllOpen(true)}
+                    style={{ color: persona.accent }}
+                    className="inline-flex items-center gap-0.5 text-xs font-bold active:opacity-70 transition-opacity"
+                  >
+                    <span>See All ({spendingSlices.length})</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {spendingSlices.length === 0 ? (
+              <div className="rounded-2xl bg-[#FAF7EF] border border-amber-900/10 p-4 text-center space-y-2">
+                <p className="text-xs font-semibold text-slate-500">
+                  Belum ada pengeluaran tercatat di{" "}
+                  {formatMonthLabel(activeMonthPrefix)}.
+                </p>
+                {activeMonthPrefix !== currentMonthPrefix && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(null);
+                      setSelectedMonthPrefix(currentMonthPrefix);
+                    }}
+                    style={{ color: persona.accent }}
+                    className="text-xs font-extrabold underline"
+                  >
+                    Kembali ke {formatMonthLabel(currentMonthPrefix)}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="rounded-2xl bg-[#FAF7EF] border border-amber-900/10 p-3.5 flex items-center gap-4">
+                  <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+                    <svg
+                      viewBox="0 0 88 88"
+                      className="w-24 h-24 -rotate-90"
+                      role="img"
+                      aria-label="Diagram proporsi kategori pengeluaran"
+                    >
+                      <circle
+                        cx="44"
+                        cy="44"
+                        r={34}
+                        fill="none"
+                        stroke="#E2E8F0"
+                        strokeWidth="10"
+                      />
+                      {donutSegments.map((slice) => {
+                        const isSelected =
+                          activeSlice?.category === slice.category;
+
+                        return (
+                          <motion.circle
+                            key={slice.category}
+                            cx="44"
+                            cy="44"
+                            r={slice.radius}
+                            fill="none"
+                            stroke={slice.color}
+                            strokeWidth={isSelected ? 12.5 : 9.5}
+                            strokeDasharray={`${slice.dash} ${slice.circumference}`}
+                            strokeDashoffset={slice.strokeDashoffset}
+                            strokeLinecap="butt"
+                            opacity={
+                              selectedCategory && !isSelected ? 0.38 : 1
+                            }
+                            className="cursor-pointer transition-opacity"
+                            onClick={() =>
+                              setSelectedCategory((prev) =>
+                                prev === slice.category ? null : slice.category
+                              )
+                            }
+                            whileTap={{ scale: 0.96 }}
+                          />
+                        );
+                      })}
+                    </svg>
+
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-1">
+                      <span className="text-sm font-black text-slate-900 tabular-nums leading-none">
+                        {activeSlice?.pct ?? 0}%
+                      </span>
+                      <span className="text-[9px] font-semibold text-slate-500 line-clamp-1 mt-0.5">
+                        {activeSlice?.category ?? ""}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                      Kategori Terpilih
+                    </p>
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={activeSlice?.category}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16 }}
+                      >
+                        <p className="text-base font-black text-slate-900 truncate">
+                          {activeSlice?.category}
+                        </p>
+                        <p
+                          style={{ color: activeSlice?.color || persona.accent }}
+                          className="text-lg font-black tabular-nums leading-tight"
+                        >
+                          {hideBalance
+                            ? "Rp ••••••"
+                            : formatRupiah(activeSlice?.amount ?? 0)}
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                          {activeSlice?.count ?? 0} transaksi · Tap baris di
+                          bawah untuk ganti fokus porsi.
+                        </p>
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {topThreeSlices.map((slice) => {
+                    const isSelected = activeSlice?.category === slice.category;
+                    return (
+                      <button
+                        key={slice.category}
+                        type="button"
+                        onClick={() =>
+                          setSelectedCategory((prev) =>
+                            prev === slice.category ? null : slice.category
+                          )
+                        }
+                        className={`w-full flex items-center justify-between gap-3 rounded-2xl px-3 py-2 text-left transition-colors border ${
+                          isSelected
+                            ? "bg-[#1E293B] text-white border-[#1E293B]"
+                            : "bg-slate-50/80 hover:bg-slate-100 text-slate-800 border-slate-100"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            style={{ backgroundColor: slice.color }}
+                            className="w-3 h-3 rounded-full shrink-0 ring-2 ring-white/70"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold truncate">
+                              {slice.category}
+                            </p>
+                            <div
+                              className={`mt-1 h-1.5 w-28 rounded-full overflow-hidden ${
+                                isSelected ? "bg-white/20" : "bg-slate-200"
+                              }`}
+                            >
+                              <div
+                                style={{
+                                  width: `${Math.min(
+                                    100,
+                                    Math.max(6, slice.pct)
+                                  )}%`,
+                                  backgroundColor: slice.color,
+                                }}
+                                className="h-full rounded-full"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="text-right">
+                            <p className="text-xs font-black tabular-nums">
+                              {hideBalance
+                                ? "Rp ••••••"
+                                : formatRupiah(slice.amount)}
+                            </p>
+                            <p
+                              className={`text-[10px] font-bold tabular-nums ${
+                                isSelected ? "text-slate-300" : "text-slate-400"
+                              }`}
+                            >
+                              {slice.pct}%
+                            </p>
+                          </div>
+                          <ChevronRight
+                            className={`w-3.5 h-3.5 ${
+                              isSelected ? "text-white/80" : "text-slate-400"
+                            }`}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </motion.section>
         </div>
 
         {/* Kolom Kanan (5/12 di desktop) */}
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-7">
-          {/* Card Smart Budget Alert & Pengeluaran */}
-          <motion.div variants={cardVariants}>
-            <button
-              type="button"
-              onClick={() => {
-                setBudgetInput(formatThousandsId(String(budgetLimit)));
-                setIsBudgetModalOpen(true);
-              }}
-              className={`w-full text-left rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] active:scale-[0.98] transition-all ${
-                budgetPct >= 100
-                  ? "bg-rose-50 border border-rose-200"
-                  : budgetPct >= 80
-                    ? "bg-amber-50 border border-amber-200"
-                    : "bg-white"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div
-                    style={
-                      budgetPct < 80
-                        ? {
-                            borderColor: persona.accentSoft,
-                            borderTopColor: persona.accent,
-                            color: persona.accent,
-                          }
-                        : undefined
-                    }
-                    className={`w-11 h-11 rounded-full border-4 flex items-center justify-center text-xs font-extrabold tabular-nums ${
-                      budgetPct >= 100
-                        ? "border-rose-200 border-t-rose-500 text-rose-600"
-                        : budgetPct >= 80
-                          ? "border-amber-200 border-t-amber-500 text-amber-600"
-                          : ""
-                    }`}
-                  >
-                    {budgetPct}%
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-slate-500">
-                      Pengeluaran bulan ini:
-                    </p>
-                    <p className="text-lg font-extrabold tabular-nums">
-                      {hideBalance ? (
-                        "Rp ••••••"
-                      ) : (
-                        <AnimatedRupiah value={monthlyExpense} />
-                      )}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                    <Landmark className="w-4 h-4" />
-                  </div>
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <CreditCard className="w-4 h-4" />
-                  </div>
-                </div>
-              </div>
-
-              {budgetPct >= 80 && (
-                <div
-                  className={`mt-3 pt-2.5 border-t flex items-center gap-2 text-[11px] font-bold ${
-                    budgetPct >= 100
-                      ? "border-rose-200 text-rose-600"
-                      : "border-amber-200 text-amber-700"
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {budgetPct >= 100
-                      ? `Pengeluaran sudah melewati budget ${formatRupiah(budgetLimit)}!`
-                      : `Sudah ${budgetPct}% dari budget ${formatRupiah(budgetLimit)}. Yuk rem dikit!`}
-                  </span>
-                </div>
-              )}
-            </button>
-          </motion.div>
-
-          {/* Card Transaksi Terakhir (maks 5) */}
+          {/* Card Transaksi Terakhir */}
           <motion.section
             variants={cardVariants}
             className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)]"
           >
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-sm font-extrabold">Transaksi Terakhir</h3>
               {transactions.length > 5 ? (
                 <button
@@ -964,13 +1129,13 @@ export default function BerandaPage() {
                     setIsSeeAllOpen(true);
                   }}
                   style={{ color: persona.accent }}
-                  className="inline-flex items-center gap-1 text-xs font-bold active:opacity-70 transition-opacity"
+                  className="inline-flex items-center gap-1 text-xs font-bold active:opacity-70 transition-opacity shrink-0"
                 >
                   <span>See All ({transactions.length})</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <span className="text-xs font-semibold text-slate-400">
+                <span className="text-xs font-semibold text-slate-400 shrink-0">
                   {transactions.length} catatan
                 </span>
               )}
@@ -990,6 +1155,7 @@ export default function BerandaPage() {
                   const visual = getCategoryVisual(trx.categories?.name);
                   const Icon = visual.icon;
                   const isIncome = trx.type === "income";
+                  const walletObj = getWalletLabel(trx.wallet_id);
                   return (
                     <button
                       key={trx.id}
@@ -1007,8 +1173,9 @@ export default function BerandaPage() {
                           <p className="text-sm font-bold text-slate-800 leading-tight truncate">
                             {trx.note || trx.merchant || "Transaksi"}
                           </p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
+                          <p className="text-[11px] text-slate-400 mt-0.5 truncate">
                             {trx.categories?.name || "Umum"}
+                            {walletObj ? ` · ${walletObj.name}` : ""}
                           </p>
                         </div>
                       </div>
@@ -1028,6 +1195,102 @@ export default function BerandaPage() {
           </motion.section>
         </div>
       </div>
+
+      {/* Modal See All Kategori Pengeluaran */}
+      <AnimatePresence>
+        {isCategorySeeAllOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              style={{ backgroundColor: persona.bg }}
+              className="w-full max-w-md max-h-[82vh] flex flex-col rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
+            >
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 shrink-0 lg:hidden" />
+              <div className="flex items-center justify-between mb-3 shrink-0">
+                <div>
+                  <h2 className="text-base font-extrabold">
+                    Semua Kategori Pengeluaran
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    {formatMonthLabel(activeMonthPrefix)} ·{" "}
+                    {spendingSlices.length} kategori · Total{" "}
+                    {hideBalance ? "Rp ••••••" : formatRupiah(monthlyExpense)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCategorySeeAllOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-white rounded-3xl p-3.5 shadow-sm overflow-y-auto space-y-2">
+                {spendingSlices.map((slice) => {
+                  const isSelected = activeSlice?.category === slice.category;
+                  return (
+                    <button
+                      key={slice.category}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(slice.category);
+                        setIsCategorySeeAllOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left border transition-colors ${
+                        isSelected
+                          ? "bg-[#1E293B] text-white border-[#1E293B]"
+                          : "bg-slate-50/80 hover:bg-slate-100 text-slate-800 border-slate-100"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          style={{ backgroundColor: slice.color }}
+                          className="w-3 h-3 rounded-full shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold truncate">
+                            {slice.category}
+                          </p>
+                          <p
+                            className={`text-[10px] font-semibold ${
+                              isSelected ? "text-slate-300" : "text-slate-400"
+                            }`}
+                          >
+                            {slice.count} transaksi
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-xs font-black tabular-nums">
+                          {hideBalance
+                            ? "Rp ••••••"
+                            : formatRupiah(slice.amount)}
+                        </p>
+                        <p
+                          className={`text-[10px] font-bold tabular-nums ${
+                            isSelected ? "text-slate-300" : "text-slate-400"
+                          }`}
+                        >
+                          {slice.pct}%
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Modal See All + Search & Filter */}
       <AnimatePresence>
@@ -1069,7 +1332,7 @@ export default function BerandaPage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari catatan, merchant, atau kategori..."
+                  placeholder="Cari catatan, dompet, atau kategori..."
                   className="w-full bg-white rounded-2xl pl-10 pr-4 py-2.5 text-xs font-medium shadow-sm focus:outline-none"
                 />
               </div>
@@ -1113,6 +1376,7 @@ export default function BerandaPage() {
                     const visual = getCategoryVisual(trx.categories?.name);
                     const Icon = visual.icon;
                     const isIncome = trx.type === "income";
+                    const walletObj = getWalletLabel(trx.wallet_id);
                     return (
                       <button
                         key={trx.id}
@@ -1133,8 +1397,9 @@ export default function BerandaPage() {
                             <p className="text-sm font-bold text-slate-800 leading-tight truncate">
                               {trx.note || trx.merchant || "Transaksi"}
                             </p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                              {trx.categories?.name || "Umum"} •{" "}
+                            <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                              {trx.categories?.name || "Umum"} ·{" "}
+                              {walletObj?.name || "Dompet"} ·{" "}
                               {trx.transaction_date?.slice(0, 10) || "-"}
                             </p>
                           </div>
@@ -1174,7 +1439,7 @@ export default function BerandaPage() {
               style={{ backgroundColor: persona.bg }}
               className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 shrink-0 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-extrabold">
                   {isEditingTx ? "Edit Transaksi" : "Detail Transaksi"}
@@ -1277,33 +1542,123 @@ export default function BerandaPage() {
               ) : (
                 <>
                   <div className="bg-white rounded-3xl p-4 shadow-sm space-y-3 mb-4">
-                    <div className="border-b border-slate-100 pb-3">
-                      <p className="text-[11px] font-bold text-slate-400 uppercase">
-                        Nominal
-                      </p>
-                      <p className="text-2xl font-extrabold tabular-nums">
-                        {formatRupiah(Number(selectedTx.amount))}
-                      </p>
-                    </div>
-                    <div className="flex justify-between text-xs gap-4">
-                      <span className="text-slate-400">Catatan</span>
-                      <span className="font-bold text-right">
-                        {selectedTx.note || selectedTx.merchant || "-"}
+                    <div className="border-b border-slate-100 pb-3 flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold text-slate-400 uppercase">
+                          Nominal
+                        </p>
+                        <p className="text-2xl font-extrabold tabular-nums">
+                          {formatRupiah(Number(selectedTx.amount))}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-600">
+                        {selectedTx.type === "income"
+                          ? "Pemasukan"
+                          : selectedTx.type === "transfer"
+                            ? "Transfer"
+                            : "Pengeluaran"}
                       </span>
                     </div>
+
+                    <div
+                      style={{
+                        backgroundColor: persona.accentSoft,
+                        borderColor: `${persona.accent}33`,
+                      }}
+                      className="rounded-2xl border p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          style={{ backgroundColor: persona.accent }}
+                          className="w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0"
+                        >
+                          <Wallet className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p
+                            style={{ color: persona.accentText }}
+                            className="text-[10px] font-extrabold uppercase tracking-wider"
+                          >
+                            Sumber Dana
+                          </p>
+                          <p className="text-xs font-black text-slate-900 truncate">
+                            {selectedTxWallet?.name || "Dompet Utama"}
+                          </p>
+                          <p className="text-[10px] font-semibold text-slate-500 capitalize truncate">
+                            {selectedTxWallet?.type || "akun"}
+                          </p>
+                        </div>
+                      </div>
+                      {selectedTxWallet && (
+                        <div className="text-right shrink-0">
+                          <p className="text-[10px] font-semibold text-slate-400">
+                            Saldo
+                          </p>
+                          <p className="text-xs font-extrabold text-slate-700 tabular-nums">
+                            {hideBalance
+                              ? "Rp ••••••"
+                              : formatRupiah(selectedTxWallet.balance)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex justify-between text-xs gap-4">
+                      <span className="text-slate-400 inline-flex items-center gap-1.5 shrink-0">
+                        <span>Catatan</span>
+                        {selectedTxNote && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyNote(selectedTxNote)}
+                            aria-label="Salin catatan"
+                            className="text-slate-400 hover:text-slate-700"
+                          >
+                            {copiedNote ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </span>
+                      <span className="font-bold text-right break-words">
+                        {selectedTxNote || "-"}
+                      </span>
+                    </div>
+
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-400">Kategori</span>
                       <span className="font-bold">
                         {selectedTx.categories?.name || "Umum"}
                       </span>
                     </div>
+
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-400">Tanggal</span>
-                      <span className="font-bold">
+                      <span className="font-bold tabular-nums">
                         {selectedTx.transaction_date?.slice(0, 10) || "-"}
                       </span>
                     </div>
+
+                    {selectedTxItems.length > 1 && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+                          Rincian Item ({selectedTxItems.length})
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {selectedTxItems.map((item, idx) => (
+                            <span
+                              key={`${item}-${idx}`}
+                              className="rounded-xl bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                            >
+                              {item}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
+
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
@@ -1334,68 +1689,6 @@ export default function BerandaPage() {
         )}
       </AnimatePresence>
 
-      {/* Modal Atur Budget Bulanan */}
-      <AnimatePresence>
-        {isBudgetModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
-            >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-extrabold">
-                  Atur Batas Budget Bulanan
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setIsBudgetModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <form onSubmit={handleSaveBudget} className="space-y-3">
-                <div className="flex items-center bg-white rounded-2xl px-4 py-3.5 shadow-sm">
-                  <span className="text-sm font-extrabold text-slate-400 mr-1.5">
-                    Rp
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={budgetInput}
-                    onChange={(e) =>
-                      setBudgetInput(formatThousandsId(e.target.value))
-                    }
-                    placeholder="0"
-                    className="w-full text-xl font-extrabold text-slate-800 focus:outline-none tabular-nums"
-                  />
-                </div>
-                <p className="text-[11px] text-slate-500 px-1">
-                  Peringatan otomatis muncul di Beranda saat pengeluaran
-                  mencapai <b>80%</b> dan <b>100%</b>.
-                </p>
-                <button
-                  type="submit"
-                  className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold"
-                >
-                  Simpan Budget
-                </button>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Modal Hemat Voucher */}
       <AnimatePresence>
         {isVoucherOpen && (
@@ -1413,7 +1706,7 @@ export default function BerandaPage() {
               style={{ backgroundColor: persona.bg }}
               className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 shrink-0 lg:hidden" />
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-extrabold">
                   Rincian Hemat Voucher
@@ -1455,67 +1748,19 @@ export default function BerandaPage() {
         )}
       </AnimatePresence>
 
-      {/* Modal Info Streak */}
-      <AnimatePresence>
-        {isStreakOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl text-center"
-            >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
-              <motion.div
-                animate={{ scale: [1, 1.12, 1], rotate: [-5, 5, -5] }}
-                transition={{ duration: 1.6, repeat: Infinity }}
-                style={{
-                  background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
-                }}
-                className="w-16 h-16 rounded-3xl flex items-center justify-center text-3xl mx-auto mb-3 shadow-md"
-              >
-                🔥
-              </motion.div>
-              <h2 className="text-xl font-extrabold">
-                {streakDays} Hari Streak!
-              </h2>
-              <p className="text-xs text-slate-500 mt-1 mb-5">
-                {persona.streakDoneText}
-              </p>
-              <button
-                type="button"
-                onClick={() => setIsStreakOpen(false)}
-                className="w-full py-3 rounded-full bg-[#1E293B] text-white text-sm font-extrabold"
-              >
-                Oke, Lanjut!
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <SplitBillSheet
-        open={isSplitOpen}
-        onClose={() => setIsSplitOpen(false)}
-        personaId={persona.id}
-        accentColor={persona.accent}
-        accentSoft={persona.accentSoft}
-        streakDays={streakDays}
-        onRecordMyShare={handleRecordSplitShare}
-      />
-
       <BottomNav
         openCatatSignal={triggerCatat}
         streakDays={streakDays}
+        wallets={wallets.map((w) => ({
+          id: w.id,
+          name: w.name,
+          balance: w.balance,
+        }))}
+        monthlyBudget={budgetLimit}
+        monthlyExpense={monthlyExpense}
+        accentColor={persona.accent}
         onTransactionSaved={() => {
-          triggerCelebration("Transaksi baru tersimpan! Cek pace & quest.");
+          showToast("Transaksi baru tersimpan & saldo tersinkron!");
           void loadData();
         }}
       />
