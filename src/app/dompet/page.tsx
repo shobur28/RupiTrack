@@ -7,9 +7,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
+  Check,
   Eye,
   EyeOff,
   Loader2,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -19,7 +21,12 @@ import {
 import BottomNav from "@/components/BottomNav";
 import ProviderLogo, { detectProvider } from "@/components/ProviderLogo";
 import { usePersona } from "@/components/PersonaProvider";
-import { DEFAULT_PERSONA, PERSONAS } from "@/lib/personas";
+import {
+  DEFAULT_PERSONA,
+  PERSONAS,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 import { createClient } from "@/lib/supabase";
 import {
   adjustWalletBalance,
@@ -35,6 +42,7 @@ const WALLET_META_LS_KEY = "rupitrack_wallet_meta_v1";
 
 type WalletRole = "spend" | "bills" | "vault" | "reserve";
 type AccountType = "bank" | "e-wallet" | "cash" | "investment";
+type CardIdentityKind = "bank" | "ewallet" | "cash";
 
 interface WalletMeta {
   role: WalletRole;
@@ -59,58 +67,118 @@ interface TransactionItem {
   categories: { name: string } | null;
 }
 
-const ROLE_INFO: Record<WalletRole, { label: string; hint: string; cls: string }> = {
+const isPersonaId = (id: string | undefined): id is PersonaId =>
+  Boolean(id && Object.prototype.hasOwnProperty.call(PERSONAS, id));
+
+const ROLE_INFO: Record<WalletRole, { label: string; hint: string }> = {
   spend: {
     label: "Harian",
     hint: "Dipakai buat makan, kopi, & transport rutin.",
-    cls: "bg-emerald-50 text-emerald-700",
   },
   bills: {
     label: "Tagihan",
     hint: "Diamankan buat listrik, internet, & cicilan.",
-    cls: "bg-amber-50 text-amber-700",
   },
   vault: {
     label: "Vault",
     hint: "Pos terpisah buat target beli atau sinking fund.",
-    cls: "bg-indigo-50 text-indigo-700",
   },
   reserve: {
     label: "Darurat",
     hint: "Kas cadangan yang sebisa mungkin tidak disentuh.",
-    cls: "bg-sky-50 text-sky-700",
   },
 };
 
-const PERSONA_FLAVOR: Record<
-  string,
-  { badge: string; tagline: string; cardBorder: string; heroText: string }
-> = {
-  calmpaper: {
-    badge: "Calm Paper",
-    tagline: "Tenang, terukur, tanpa distraksi.",
-    cardBorder: "rgba(30, 41, 59, 0.08)",
-    heroText: "#FFFFFF",
+const PERSONA_FLAVOR: Record<PersonaId, { badge: string; tagline: string }> = {
+  "rupi-warm": {
+    badge: "Rupi Warm",
+    tagline: "Hangat, suportif, & terukur.",
   },
-  hypearcade: {
-    badge: "Hype Arcade",
-    tagline: "Cepat, tajam, siap gas transaksi.",
-    cardBorder: "rgba(15, 23, 42, 0.14)",
-    heroText: "#FFFFFF",
+  "slate-pro": {
+    badge: "Slate Pro",
+    tagline: "Tegas, terstruktur, & fokus run-rate.",
   },
-  minimalzen: {
-    badge: "Minimal Zen",
-    tagline: "Ruang lega untuk saldo yang jujur.",
-    cardBorder: "rgba(15, 23, 42, 0.07)",
-    heroText: "#FFFFFF",
+  "gold-rich": {
+    badge: "Gold Rich",
+    tagline: "Ambisius, tajam, & siap naik kelas.",
   },
-  boldvault: {
-    badge: "Bold Vault",
-    tagline: "Kontras tinggi, disiplin penuh.",
-    cardBorder: "rgba(15, 23, 42, 0.16)",
-    heroText: "#FFFFFF",
+  "eco-saver": {
+    badge: "Eco Saver",
+    tagline: "Hemat, sadar diri, & minim impulse.",
   },
 };
+
+interface CardIdentityStyle {
+  kind: CardIdentityKind;
+  badgeLabel: string;
+  gradient: string;
+  glow: string;
+  borderColor: string;
+  patternSvg: string;
+}
+
+function resolveCardIdentity(
+  wallet: WalletItem,
+  persona: PersonaConfig
+): CardIdentityStyle {
+  const lowerName = wallet.name.toLowerCase();
+  const lowerType = wallet.type.toLowerCase();
+
+  const isCash =
+    lowerType === "cash" ||
+    lowerName.includes("cash") ||
+    lowerName.includes("tunai") ||
+    lowerName.includes("fisik");
+
+  if (isCash) {
+    return {
+      kind: "cash",
+      badgeLabel: "Tunai",
+      gradient: "linear-gradient(135deg, #B45309 0%, #D97706 60%, #78350F 100%)",
+      glow: "rgba(217, 119, 6, 0.28)",
+      borderColor: persona.isDark
+        ? "rgba(253, 224, 71, 0.28)"
+        : "rgba(180, 83, 9, 0.32)",
+      patternSvg:
+        "radial-gradient(circle at 88% 82%, rgba(254,240,138,0.16) 0 44px, transparent 45px)",
+    };
+  }
+
+  const isEwallet =
+    lowerType === "e-wallet" ||
+    lowerType === "ewallet" ||
+    lowerName.includes("gopay") ||
+    lowerName.includes("ovo") ||
+    lowerName.includes("dana") ||
+    lowerName.includes("shopeepay") ||
+    lowerName.includes("linkaja");
+
+  if (isEwallet) {
+    return {
+      kind: "ewallet",
+      badgeLabel: "E-Wallet",
+      gradient: "linear-gradient(135deg, #047857 0%, #10B981 62%, #065F46 100%)",
+      glow: "rgba(16, 185, 129, 0.28)",
+      borderColor: persona.isDark
+        ? "rgba(110, 231, 183, 0.28)"
+        : "rgba(4, 120, 87, 0.32)",
+      patternSvg:
+        "radial-gradient(circle at 84% 22%, rgba(255,255,255,0.16) 0 42px, transparent 43px)",
+    };
+  }
+
+  return {
+    kind: "bank",
+    badgeLabel: "Bank",
+    gradient: "linear-gradient(135deg, #0B4F9C 0%, #1D6FD6 60%, #0F3A73 100%)",
+    glow: "rgba(29, 111, 214, 0.3)",
+    borderColor: persona.isDark
+      ? "rgba(125, 211, 252, 0.3)"
+      : "rgba(11, 79, 156, 0.34)",
+    patternSvg:
+      "radial-gradient(circle at 86% 18%, rgba(255,255,255,0.16) 0 38px, transparent 39px)",
+  };
+}
 
 const QUICK_PROVIDERS: Array<{
   label: string;
@@ -138,6 +206,15 @@ const formatRupiah = (amount: number) =>
     .format(Number.isFinite(amount) ? amount : 0)
     .replace("Rp", "Rp ");
 
+const formatCompactRupiah = (amount: number) => {
+  const abs = Math.abs(Number(amount || 0));
+  const sign = amount < 0 ? "-" : "";
+  if (abs >= 1_000_000_000) {
+    return `${sign}Rp ${(abs / 1_000_000_000).toFixed(1).replace(".", ",")}M`;
+  }
+  return formatRupiah(amount);
+};
+
 const formatThousandsId = (raw: string) => {
   const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   if (!digits) return "";
@@ -164,13 +241,14 @@ const toTxYearMonth = (rawDate?: string | null) => {
 
 export default function DompetPage() {
   const { personaId, persona: ctxPersona, isLocked } = usePersona();
-  const persona =
-    (personaId && personaId in PERSONAS ? PERSONAS[personaId] : ctxPersona) ?? DEFAULT_PERSONA;
-  const flavor = PERSONA_FLAVOR[persona.id] ?? {
+  const resolvedPersonaId: PersonaId = isPersonaId(personaId)
+    ? personaId
+    : DEFAULT_PERSONA.id;
+  const persona = PERSONAS[resolvedPersonaId] ?? ctxPersona ?? DEFAULT_PERSONA;
+  const isDark = Boolean(persona.isDark);
+  const flavor = PERSONA_FLAVOR[resolvedPersonaId] ?? {
     badge: persona.name ?? "RupiTrack",
     tagline: "Kelola dompet bank & e-wallet terarah.",
-    cardBorder: "rgba(30, 41, 59, 0.08)",
-    heroText: "#FFFFFF",
   };
 
   const [loading, setLoading] = useState(true);
@@ -192,6 +270,18 @@ export default function DompetPage() {
   const [newBalance, setNewBalance] = useState("250.000");
   const [newMinBuffer, setNewMinBuffer] = useState("100.000");
   const [creatingWallet, setCreatingWallet] = useState(false);
+
+  // Edit modal
+  const [editingWallet, setEditingWallet] = useState<WalletItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editType, setEditType] = useState<AccountType>("bank");
+  const [editRole, setEditRole] = useState<WalletRole>("spend");
+  const [editMinBuffer, setEditMinBuffer] = useState("0");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Delete confirmation state
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Transfer modal
   const [isTransferOpen, setIsTransferOpen] = useState(false);
@@ -217,15 +307,20 @@ export default function DompetPage() {
     toastTimerRef.current = setTimeout(() => setToast(null), 2800);
   }, []);
 
-  useEffect(() => () => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     setCurrentMonthPrefix(toLocalYearMonth(new Date()));
     try {
       const savedBudget = Number(localStorage.getItem(BUDGET_LS_KEY) || 0);
-      if (Number.isFinite(savedBudget) && savedBudget > 0) setMonthlyBudget(Math.round(savedBudget));
+      if (Number.isFinite(savedBudget) && savedBudget > 0) {
+        setMonthlyBudget(Math.round(savedBudget));
+      }
       const rawMeta = localStorage.getItem(WALLET_META_LS_KEY);
       if (rawMeta) {
         const parsed = JSON.parse(rawMeta) as Record<string, WalletMeta>;
@@ -316,7 +411,8 @@ export default function DompetPage() {
         .filter(
           (t) =>
             t.type === "expense" &&
-            (!currentMonthPrefix || toTxYearMonth(t.transaction_date) === currentMonthPrefix)
+            (!currentMonthPrefix ||
+              toTxYearMonth(t.transaction_date) === currentMonthPrefix)
         )
         .reduce((acc, t) => acc + Number(t.amount || 0), 0),
     [transactions, currentMonthPrefix]
@@ -337,7 +433,10 @@ export default function DompetPage() {
 
   const handleCreateWallet = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return showToast("Nama dompet wajib diisi.");
+    if (!newName.trim()) {
+      showToast("Nama dompet wajib diisi.");
+      return;
+    }
     const initBal = parseThousandsId(newBalance);
     const minBuf = parseThousandsId(newMinBuffer);
 
@@ -351,13 +450,21 @@ export default function DompetPage() {
 
       const { data, error } = await supabase
         .from("wallets")
-        .insert({ user_id: user.id, name: newName.trim(), type: newType, balance: initBal })
+        .insert({
+          user_id: user.id,
+          name: newName.trim(),
+          type: newType,
+          balance: initBal,
+        })
         .select("id")
         .single();
       if (error) throw new Error(error.message);
 
       if (data?.id) {
-        persistMetaMap({ ...walletMetaMap, [String(data.id)]: { role: newRole, minBuffer: minBuf } });
+        persistMetaMap({
+          ...walletMetaMap,
+          [String(data.id)]: { role: newRole, minBuffer: minBuf },
+        });
       }
       setNewName("");
       setIsCreateOpen(false);
@@ -371,14 +478,80 @@ export default function DompetPage() {
     }
   };
 
+  const openEditModal = (wallet: WalletItem) => {
+    const meta = getMeta(wallet);
+    const normalizedType: AccountType =
+      wallet.type === "bank" ||
+      wallet.type === "e-wallet" ||
+      wallet.type === "cash" ||
+      wallet.type === "investment"
+        ? wallet.type
+        : "e-wallet";
+    setEditingWallet(wallet);
+    setEditName(wallet.name);
+    setEditType(normalizedType);
+    setEditRole(meta.role);
+    setEditMinBuffer(formatThousandsId(String(meta.minBuffer)));
+  };
+
+  const handleSaveEditWallet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWallet) return;
+    if (!editName.trim()) {
+      showToast("Nama dompet wajib diisi.");
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Silakan login terlebih dahulu.");
+
+      const { error } = await supabase
+        .from("wallets")
+        .update({ name: editName.trim(), type: editType })
+        .eq("id", editingWallet.id)
+        .eq("user_id", user.id);
+      if (error) throw new Error(error.message);
+
+      persistMetaMap({
+        ...walletMetaMap,
+        [editingWallet.id]: {
+          role: editRole,
+          minBuffer: parseThousandsId(editMinBuffer),
+        },
+      });
+
+      setEditingWallet(null);
+      showToast("Profil dompet diperbarui.");
+      await loadData();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : "Gagal mengedit dompet.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseThousandsId(transferAmount);
     const src = wallets.find((w) => w.id === fromWalletId);
     const dst = wallets.find((w) => w.id === toWalletId);
-    if (!src || !dst || src.id === dst.id) return showToast("Pilih dompet asal & tujuan berbeda.");
-    if (amt <= 0) return showToast("Nominal transfer harus lebih dari 0.");
-    if (src.balance < amt) return showToast("Saldo dompet asal kurang.");
+    if (!src || !dst || src.id === dst.id) {
+      showToast("Pilih dompet asal & tujuan berbeda.");
+      return;
+    }
+    if (amt <= 0) {
+      showToast("Nominal transfer harus lebih dari 0.");
+      return;
+    }
+    if (src.balance < amt) {
+      showToast("Saldo dompet asal kurang.");
+      return;
+    }
 
     setTransferring(true);
     try {
@@ -411,18 +584,26 @@ export default function DompetPage() {
     e.preventDefault();
     if (!adjustWallet) return;
     const amt = parseThousandsId(adjustAmount);
-    if (amt <= 0) return showToast("Nominal harus lebih dari 0.");
+    if (amt <= 0) {
+      showToast("Nominal harus lebih dari 0.");
+      return;
+    }
 
     setAdjusting(true);
     try {
-      await adjustWalletBalance(adjustWallet.id, adjustMode === "add" ? amt : -amt);
+      await adjustWalletBalance(
+        adjustWallet.id,
+        adjustMode === "add" ? amt : -amt
+      );
       await saveTransaction(
         {
           type: adjustMode === "add" ? "income" : "expense",
           amount: amt,
           note:
             adjustReason.trim() ||
-            (adjustMode === "add" ? `Top-up ${adjustWallet.name}` : `Koreksi ${adjustWallet.name}`),
+            (adjustMode === "add"
+              ? `Top-up ${adjustWallet.name}`
+              : `Koreksi ${adjustWallet.name}`),
           category: adjustMode === "add" ? "Top-up" : "Koreksi",
           source: "manual",
           wallet_id: adjustWallet.id,
@@ -442,6 +623,11 @@ export default function DompetPage() {
   };
 
   const handleDeleteWallet = async (wallet: WalletItem) => {
+    if (confirmDeleteId !== wallet.id) {
+      setConfirmDeleteId(wallet.id);
+      return;
+    }
+    setDeletingId(wallet.id);
     try {
       const supabase = createClient();
       const {
@@ -458,10 +644,13 @@ export default function DompetPage() {
       const nextMeta = { ...walletMetaMap };
       delete nextMeta[wallet.id];
       persistMetaMap(nextMeta);
+      setConfirmDeleteId(null);
       showToast(`"${wallet.name}" dihapus.`);
       await loadData();
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "Gagal menghapus dompet.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -471,13 +660,28 @@ export default function DompetPage() {
   const fromAfter = fromObj ? fromObj.balance - transferNum : 0;
   const fromMinBuf = fromObj ? getMeta(fromObj).minBuffer : 0;
 
+  const surfaceStyle: React.CSSProperties = {
+    backgroundColor: persona.surface,
+    borderColor: persona.border,
+    color: persona.textPrimary,
+  };
+
+  const inputStyle: React.CSSProperties = {
+    backgroundColor: isDark ? persona.surfaceElevated : "#FFFFFF",
+    borderColor: persona.border,
+    color: persona.textPrimary,
+  };
+
   return (
     <motion.main
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       aria-hidden={isLocked}
-      style={{ backgroundColor: persona.bg }}
-      className={`min-h-screen overflow-x-hidden px-4 lg:px-6 pt-6 pb-28 text-[#1E293B] ${
+      style={{
+        backgroundColor: persona.bg,
+        color: persona.textPrimary,
+      }}
+      className={`min-h-screen overflow-x-hidden px-4 lg:px-6 pt-6 pb-32 transition-colors duration-300 ${
         isLocked ? "pointer-events-none select-none" : ""
       }`}
     >
@@ -487,7 +691,12 @@ export default function DompetPage() {
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#1E293B] text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg flex items-center gap-2"
+            style={{
+              backgroundColor: isDark ? persona.surfaceElevated : "#1E293B",
+              borderColor: persona.border,
+              color: "#FFFFFF",
+            }}
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 border text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg flex items-center gap-2"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FFC34D]" />
             <span>{toast}</span>
@@ -497,53 +706,69 @@ export default function DompetPage() {
 
       {/* Header */}
       <header className="flex items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/"
             aria-label="Kembali ke Beranda"
-            style={{ borderColor: flavor.cardBorder }}
-            className="w-10 h-10 rounded-2xl bg-white border flex items-center justify-center shadow-sm"
+            style={surfaceStyle}
+            className="w-10 h-10 rounded-2xl border flex items-center justify-center shadow-sm shrink-0"
           >
-            <ArrowLeft className="w-4 h-4 text-slate-700" />
+            <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span
-                style={{ backgroundColor: persona.accentSoft, color: persona.accentText }}
-                className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full"
-              >
-                RupiTrack · {flavor.badge}
-              </span>
-            </div>
+          <div className="min-w-0">
+            <span
+              style={{
+                backgroundColor: persona.accentSoft,
+                color: persona.accentText,
+              }}
+              className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full inline-block"
+            >
+              RupiTrack · {flavor.badge}
+            </span>
             <h1 className="text-lg font-black leading-tight mt-0.5">Dompet</h1>
-            <p className="text-[10px] font-medium text-slate-500">{flavor.tagline}</p>
+            <p
+              style={{ color: persona.textSecondary }}
+              className="text-[10px] font-medium truncate"
+            >
+              {flavor.tagline}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setHideBalances((v) => !v)}
             aria-label="Sembunyikan saldo"
-            style={{ borderColor: flavor.cardBorder }}
-            className="w-10 h-10 rounded-2xl bg-white border flex items-center justify-center shadow-sm text-slate-600"
+            style={surfaceStyle}
+            className="w-10 h-10 rounded-2xl border flex items-center justify-center shadow-sm"
           >
-            {hideBalances ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {hideBalances ? (
+              <EyeOff className="w-4 h-4" />
+            ) : (
+              <Eye className="w-4 h-4" />
+            )}
           </button>
           <button
             type="button"
             onClick={() => setIsTransferOpen(true)}
-            style={{ borderColor: flavor.cardBorder }}
-            className="inline-flex items-center gap-1.5 bg-white border text-slate-800 px-3 py-2.5 rounded-2xl text-xs font-extrabold shadow-sm"
+            style={surfaceStyle}
+            className="inline-flex items-center gap-1.5 border px-3 py-2.5 rounded-2xl text-xs font-extrabold shadow-sm"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5" style={{ color: persona.accentText }} />
+            <ArrowLeftRight
+              className="w-3.5 h-3.5"
+              style={{ color: persona.accentText }}
+            />
             <span className="hidden sm:inline">Transfer</span>
           </button>
           <button
             type="button"
             onClick={() => setIsCreateOpen(true)}
-            style={{ backgroundColor: persona.accent }}
-            className="inline-flex items-center gap-1.5 text-white px-3.5 py-2.5 rounded-2xl text-xs font-extrabold shadow-sm"
+            style={{
+              backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+              color: persona.heroText,
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold shadow-sm"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah</span>
@@ -554,17 +779,21 @@ export default function DompetPage() {
       {/* Persona Hero Balance Banner + Search */}
       <section
         style={{
-          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.accent})`,
-          color: flavor.heroText,
+          backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+          color: persona.heroText,
         }}
-        className="rounded-3xl p-4 lg:p-5 shadow-[0_10px_28px_rgba(15,23,42,0.12)] mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        className="rounded-3xl p-4 lg:p-5 shadow-[0_10px_28px_rgba(15,23,42,0.16)] mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
         <div>
-          <p className="text-[10px] font-extrabold uppercase tracking-wider opacity-80">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider opacity-85">
             Total Saldo · {wallets.length} Dompet
           </p>
           <p className="text-2xl lg:text-3xl font-black tabular-nums mt-0.5">
-            {loading ? "..." : hideBalances ? "Rp ••••••" : formatRupiah(totalBalance)}
+            {loading
+              ? "..."
+              : hideBalances
+                ? "Rp ••••••"
+                : formatRupiah(totalBalance)}
           </p>
         </div>
         <div className="relative sm:w-64">
@@ -573,65 +802,118 @@ export default function DompetPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari BCA, Permata, GoPay..."
+            placeholder="Cari Bank, E-Wallet, Cash..."
             className="w-full bg-white/95 text-slate-900 rounded-2xl pl-10 pr-3 py-2 text-xs font-semibold shadow-sm focus:outline-none"
           />
         </div>
       </section>
 
-      {/* Wallet List */}
+      {/* Compact Wallet Grid ala Profil (2 kolom mobile, 3 kolom desktop) */}
       {loading ? (
-        <div className="bg-white rounded-3xl p-8 text-center text-xs text-slate-400">
+        <div
+          style={surfaceStyle}
+          className="rounded-3xl border p-8 text-center text-xs opacity-70"
+        >
           Memuat dompet...
         </div>
       ) : (
-        <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <section className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
           {filteredWallets.map((w) => {
             const meta = getMeta(w);
             const role = ROLE_INFO[meta.role];
             const provider = detectProvider(w.name, w.type);
             const lowBuffer = meta.minBuffer > 0 && w.balance < meta.minBuffer;
+            const identity = resolveCardIdentity(w, persona);
+            const isConfirmingDelete = confirmDeleteId === w.id;
 
             return (
               <div
                 key={w.id}
-                style={{ borderColor: flavor.cardBorder }}
-                className="bg-white rounded-3xl p-4 border shadow-[0_4px_20px_rgba(30,41,59,0.04)] space-y-3"
+                style={{
+                  backgroundImage: identity.gradient,
+                  borderColor: identity.borderColor,
+                  boxShadow: `0 12px 24px -12px ${identity.glow}`,
+                }}
+                className="relative overflow-hidden rounded-3xl p-3.5 sm:p-4 border-2 text-white flex flex-col justify-between gap-3 transition-transform duration-200 hover:-translate-y-0.5"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ProviderLogo name={w.name} type={w.type} accentColor={persona.accent} size={42} />
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-black truncate">{w.name}</h2>
-                      <p className="text-[10px] font-bold text-slate-400">
-                        {provider?.label ?? w.type} ·{" "}
-                        <span className={`px-1.5 py-0.5 rounded-full ${role.cls}`}>{role.label}</span>
-                      </p>
-                    </div>
+                <div
+                  aria-hidden="true"
+                  style={{ backgroundImage: identity.patternSvg }}
+                  className="pointer-events-none absolute inset-0"
+                />
+
+                {/* Top: Logo + Edit/Delete */}
+                <div className="relative flex items-start justify-between gap-1.5">
+                  <div className="rounded-xl bg-white/95 p-0.5 shadow-sm shrink-0">
+                    <ProviderLogo
+                      name={w.name}
+                      type={w.type}
+                      accentColor={persona.accent}
+                      size={32}
+                    />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteWallet(w)}
-                    aria-label={`Hapus ${w.name}`}
-                    className="text-slate-300 hover:text-rose-500 p-1"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(w)}
+                      aria-label={`Edit ${w.name}`}
+                      className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === w.id}
+                      onClick={() => void handleDeleteWallet(w)}
+                      onBlur={() => {
+                        if (isConfirmingDelete) setConfirmDeleteId(null);
+                      }}
+                      aria-label={`Hapus ${w.name}`}
+                      className={`px-1.5 py-1.5 rounded-lg text-[9px] font-extrabold transition-colors flex items-center gap-0.5 ${
+                        isConfirmingDelete
+                          ? "bg-rose-600 text-white"
+                          : "bg-white/15 hover:bg-rose-500/80 text-white"
+                      }`}
+                    >
+                      {deletingId === w.id ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3 h-3" />
+                      )}
+                      {isConfirmingDelete && <span>Ya</span>}
+                    </button>
+                  </div>
                 </div>
 
-                <div>
-                  <p className="text-xl font-black tabular-nums">
-                    {hideBalances ? "Rp ••••••" : formatRupiah(w.balance)}
+                {/* Middle: Name + Chip + Balance */}
+                <div className="relative min-w-0">
+                  <h2 className="text-xs sm:text-sm font-black truncate leading-tight">
+                    {w.name}
+                  </h2>
+                  <div className="flex items-center gap-1 mt-1 flex-wrap">
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-black/25 text-white/95 truncate">
+                      {provider?.label ?? identity.badgeLabel}
+                    </span>
+                    <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/15 text-white/95">
+                      {role.label}
+                    </span>
+                  </div>
+                  <p className="text-sm sm:text-lg font-black tabular-nums tracking-tight mt-2 truncate">
+                    {hideBalances
+                      ? "Rp ••••••"
+                      : formatCompactRupiah(w.balance)}
                   </p>
                   {lowBuffer && (
-                    <p className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 mt-0.5">
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Di bawah batas aman ({formatRupiah(meta.minBuffer)})</span>
+                    <p className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-200 mt-0.5">
+                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                      <span className="truncate">Min {formatCompactRupiah(meta.minBuffer)}</span>
                     </p>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                {/* Bottom: Compact Actions */}
+                <div className="relative grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -640,10 +922,9 @@ export default function DompetPage() {
                       setAdjustAmount("100.000");
                       setAdjustReason("");
                     }}
-                    style={{ backgroundColor: persona.accent }}
-                    className="py-2 rounded-xl text-white text-xs font-extrabold"
+                    className="py-1.5 rounded-xl text-[10px] sm:text-xs font-extrabold bg-white text-slate-900 hover:bg-white/95 shadow-sm transition-colors truncate px-1"
                   >
-                    + / - Saldo
+                    +/- Saldo
                   </button>
                   <button
                     type="button"
@@ -653,8 +934,7 @@ export default function DompetPage() {
                       if (other) setToWalletId(other.id);
                       setIsTransferOpen(true);
                     }}
-                    style={{ backgroundColor: persona.accentSoft, color: persona.accentText }}
-                    className="py-2 rounded-xl text-xs font-extrabold"
+                    className="py-1.5 rounded-xl text-[10px] sm:text-xs font-extrabold bg-black/25 hover:bg-black/35 text-white border border-white/20 transition-colors truncate px-1"
                   >
                     Transfer
                   </button>
@@ -672,21 +952,26 @@ export default function DompetPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
+              style={{
+                backgroundColor: persona.surface,
+                borderColor: persona.border,
+                color: persona.textPrimary,
+              }}
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-base font-extrabold">Tambah Dompet</h3>
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center"
+                  style={inputStyle}
+                  className="w-8 h-8 rounded-full border flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -703,8 +988,8 @@ export default function DompetPage() {
                       setNewRole(qp.role);
                       setNewMinBuffer(qp.minBuffer);
                     }}
-                    style={{ borderColor: flavor.cardBorder }}
-                    className="px-2.5 py-1 rounded-full bg-white border text-[11px] font-extrabold text-slate-700 shadow-sm"
+                    style={inputStyle}
+                    className="px-2.5 py-1 rounded-full border text-[11px] font-extrabold shadow-sm"
                   >
                     {qp.label}
                   </button>
@@ -713,8 +998,13 @@ export default function DompetPage() {
 
               <form onSubmit={handleCreateWallet} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-800">Nama Dompet</label>
-                  <p className="text-[10px] text-slate-500 mb-1">
+                  <label className="block text-xs font-extrabold">
+                    Nama Dompet
+                  </label>
+                  <p
+                    style={{ color: persona.textMuted }}
+                    className="text-[10px] mb-1"
+                  >
                     Dipakai untuk deteksi logo bank/e-wallet otomatis.
                   </p>
                   <input
@@ -723,19 +1013,21 @@ export default function DompetPage() {
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="mis. BCA Tahapan, Permata ME, GoPay"
-                    className="w-full bg-white rounded-2xl px-4 py-2.5 text-sm font-bold shadow-sm focus:outline-none"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-2.5 text-sm font-bold shadow-sm focus:outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-xs font-extrabold text-slate-800 mb-1">
+                    <label className="block text-xs font-extrabold mb-1">
                       Jenis Akun
                     </label>
                     <select
                       value={newType}
                       onChange={(e) => setNewType(e.target.value as AccountType)}
-                      className="w-full bg-white rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
                     >
                       <option value="bank">Bank</option>
                       <option value="e-wallet">E-Wallet</option>
@@ -744,13 +1036,14 @@ export default function DompetPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-extrabold text-slate-800 mb-1">
+                    <label className="block text-xs font-extrabold mb-1">
                       Fungsi Dompet
                     </label>
                     <select
                       value={newRole}
                       onChange={(e) => setNewRole(e.target.value as WalletRole)}
-                      className="w-full bg-white rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
                     >
                       <option value="spend">Harian</option>
                       <option value="bills">Tagihan</option>
@@ -759,33 +1052,54 @@ export default function DompetPage() {
                     </select>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-500 -mt-1">{ROLE_INFO[newRole].hint}</p>
+                <p
+                  style={{ color: persona.textSecondary }}
+                  className="text-[10px] -mt-1"
+                >
+                  {ROLE_INFO[newRole].hint}
+                </p>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-xs font-extrabold text-slate-800">
+                    <label className="block text-xs font-extrabold">
                       Saldo Awal (Rp)
                     </label>
-                    <p className="text-[10px] text-slate-500 mb-1">Posisi saldo saat ini.</p>
+                    <p
+                      style={{ color: persona.textMuted }}
+                      className="text-[10px] mb-1"
+                    >
+                      Posisi saldo saat ini.
+                    </p>
                     <input
                       type="text"
                       inputMode="numeric"
                       value={newBalance}
-                      onChange={(e) => setNewBalance(formatThousandsId(e.target.value))}
-                      className="w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-extrabold tabular-nums shadow-sm"
+                      onChange={(e) =>
+                        setNewBalance(formatThousandsId(e.target.value))
+                      }
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3.5 py-2.5 text-sm font-extrabold tabular-nums shadow-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-extrabold text-slate-800">
+                    <label className="block text-xs font-extrabold">
                       Batas Aman (Rp)
                     </label>
-                    <p className="text-[10px] text-slate-500 mb-1">Muncul warning jika turun.</p>
+                    <p
+                      style={{ color: persona.textMuted }}
+                      className="text-[10px] mb-1"
+                    >
+                      Muncul warning jika turun.
+                    </p>
                     <input
                       type="text"
                       inputMode="numeric"
                       value={newMinBuffer}
-                      onChange={(e) => setNewMinBuffer(formatThousandsId(e.target.value))}
-                      className="w-full bg-white rounded-2xl px-3.5 py-2.5 text-sm font-extrabold tabular-nums shadow-sm"
+                      onChange={(e) =>
+                        setNewMinBuffer(formatThousandsId(e.target.value))
+                      }
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3.5 py-2.5 text-sm font-extrabold tabular-nums shadow-sm"
                     />
                   </div>
                 </div>
@@ -793,11 +1107,136 @@ export default function DompetPage() {
                 <button
                   type="submit"
                   disabled={creatingWallet}
-                  style={{ backgroundColor: persona.accent }}
-                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                    color: persona.heroText,
+                  }}
+                  className="w-full py-3.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
                 >
-                  {creatingWallet && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {creatingWallet && (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  )}
                   <span>Simpan Dompet</span>
+                </button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal Edit Dompet */}
+      <AnimatePresence>
+        {editingWallet && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] lg:p-4"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              style={{
+                backgroundColor: persona.surface,
+                borderColor: persona.border,
+                color: persona.textPrimary,
+              }}
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-base font-extrabold">Edit Dompet</h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingWallet(null)}
+                  style={inputStyle}
+                  className="w-8 h-8 rounded-full border flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEditWallet} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    Nama Dompet
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-2.5 text-sm font-bold shadow-sm focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-extrabold mb-1">
+                      Jenis Akun
+                    </label>
+                    <select
+                      value={editType}
+                      onChange={(e) => setEditType(e.target.value as AccountType)}
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                    >
+                      <option value="bank">Bank</option>
+                      <option value="e-wallet">E-Wallet</option>
+                      <option value="cash">Tunai</option>
+                      <option value="investment">Investasi</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-extrabold mb-1">
+                      Fungsi Dompet
+                    </label>
+                    <select
+                      value={editRole}
+                      onChange={(e) => setEditRole(e.target.value as WalletRole)}
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                    >
+                      <option value="spend">Harian</option>
+                      <option value="bills">Tagihan</option>
+                      <option value="vault">Vault</option>
+                      <option value="reserve">Darurat</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    Batas Aman (Rp)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={editMinBuffer}
+                    onChange={(e) =>
+                      setEditMinBuffer(formatThousandsId(e.target.value))
+                    }
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-3.5 py-2.5 text-sm font-extrabold tabular-nums shadow-sm"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                    color: persona.heroText,
+                  }}
+                  className="w-full py-3.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {savingEdit ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Check className="w-4 h-4 stroke-[3]" />
+                  )}
+                  <span>Simpan Perubahan</span>
                 </button>
               </form>
             </motion.div>
@@ -812,34 +1251,42 @@ export default function DompetPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
+              style={{
+                backgroundColor: persona.surface,
+                borderColor: persona.border,
+                color: persona.textPrimary,
+              }}
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-base font-extrabold">Transfer Antar-Dompet</h3>
+                <h3 className="text-base font-extrabold">
+                  Transfer Antar-Dompet
+                </h3>
                 <button
                   type="button"
                   onClick={() => setIsTransferOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center"
+                  style={inputStyle}
+                  className="w-8 h-8 rounded-full border flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <form onSubmit={handleTransfer} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-800 mb-1">
+                  <label className="block text-xs font-extrabold mb-1">
                     Dari Dompet
                   </label>
                   <select
                     value={fromWalletId}
                     onChange={(e) => setFromWalletId(e.target.value)}
-                    className="w-full bg-white rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
                   >
                     {wallets.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -850,13 +1297,14 @@ export default function DompetPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-800 mb-1">
+                  <label className="block text-xs font-extrabold mb-1">
                     Ke Dompet
                   </label>
                   <select
                     value={toWalletId}
                     onChange={(e) => setToWalletId(e.target.value)}
-                    className="w-full bg-white rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
                   >
                     {wallets.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -867,23 +1315,29 @@ export default function DompetPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-800">
+                  <label className="block text-xs font-extrabold">
                     Nominal Transfer (Rp)
                   </label>
-                  <p className="text-[10px] text-slate-500 mb-1">
+                  <p
+                    style={{ color: persona.textMuted }}
+                    className="text-[10px] mb-1"
+                  >
                     Otomatis mengurangi saldo asal & menambah tujuan.
                   </p>
                   <input
                     type="text"
                     inputMode="numeric"
                     value={transferAmount}
-                    onChange={(e) => setTransferAmount(formatThousandsId(e.target.value))}
-                    className="w-full bg-white rounded-2xl px-4 py-2.5 text-lg font-extrabold tabular-nums shadow-sm"
+                    onChange={(e) =>
+                      setTransferAmount(formatThousandsId(e.target.value))
+                    }
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-2.5 text-lg font-extrabold tabular-nums shadow-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-800 mb-1">
+                  <label className="block text-xs font-extrabold mb-1">
                     Catatan (Opsional)
                   </label>
                   <input
@@ -891,19 +1345,30 @@ export default function DompetPage() {
                     value={transferNote}
                     onChange={(e) => setTransferNote(e.target.value)}
                     placeholder="mis. Top-up saldo harian, setoran darurat"
-                    className="w-full bg-white rounded-2xl px-4 py-2.5 text-xs font-semibold shadow-sm"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-2.5 text-xs font-semibold shadow-sm"
                   />
                 </div>
 
                 {fromObj && toObj && fromObj.id !== toObj.id && (
-                  <div className="rounded-2xl bg-white/90 p-3 text-[11px] space-y-1">
-                    <p className="font-bold text-slate-700 tabular-nums">
+                  <div
+                    style={{
+                      backgroundColor: isDark
+                        ? persona.surfaceElevated
+                        : "rgba(255,255,255,0.9)",
+                      borderColor: persona.border,
+                    }}
+                    className="rounded-2xl border p-3 text-[11px] space-y-1"
+                  >
+                    <p className="font-bold tabular-nums">
                       Sisa {fromObj.name}: <b>{formatRupiah(fromAfter)}</b> ·{" "}
-                      {toObj.name}: <b>{formatRupiah(toObj.balance + transferNum)}</b>
+                      {toObj.name}:{" "}
+                      <b>{formatRupiah(toObj.balance + transferNum)}</b>
                     </p>
                     {fromMinBuf > 0 && fromAfter < fromMinBuf && (
-                      <p className="text-amber-700 font-semibold">
-                        Catatan: saldo asal akan turun di bawah batas aman ({formatRupiah(fromMinBuf)}).
+                      <p className="text-amber-500 font-semibold">
+                        Catatan: saldo asal akan turun di bawah batas aman (
+                        {formatRupiah(fromMinBuf)}).
                       </p>
                     )}
                   </div>
@@ -912,8 +1377,11 @@ export default function DompetPage() {
                 <button
                   type="submit"
                   disabled={transferring}
-                  style={{ backgroundColor: persona.accent }}
-                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                    color: persona.heroText,
+                  }}
+                  className="w-full py-3.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {transferring && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Kirim Sekarang</span>
@@ -931,32 +1399,44 @@ export default function DompetPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
+              style={{
+                backgroundColor: persona.surface,
+                borderColor: persona.border,
+                color: persona.textPrimary,
+              }}
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-base font-extrabold">Saldo · {adjustWallet.name}</h3>
+                <h3 className="text-base font-extrabold">
+                  Saldo · {adjustWallet.name}
+                </h3>
                 <button
                   type="button"
                   onClick={() => setAdjustWallet(null)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center"
+                  style={inputStyle}
+                  className="w-8 h-8 rounded-full border flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <form onSubmit={handleAdjustBalance} className="space-y-3">
-                <div className="grid grid-cols-2 gap-1.5 bg-white p-1 rounded-2xl shadow-sm">
+                <div
+                  style={inputStyle}
+                  className="grid grid-cols-2 gap-1.5 border p-1 rounded-2xl shadow-sm"
+                >
                   <button
                     type="button"
                     onClick={() => setAdjustMode("add")}
                     className={`py-2 rounded-xl text-xs font-extrabold ${
-                      adjustMode === "add" ? "bg-emerald-600 text-white" : "text-slate-500"
+                      adjustMode === "add"
+                        ? "bg-emerald-600 text-white"
+                        : "opacity-70"
                     }`}
                   >
                     + Tambah
@@ -965,7 +1445,9 @@ export default function DompetPage() {
                     type="button"
                     onClick={() => setAdjustMode("sub")}
                     className={`py-2 rounded-xl text-xs font-extrabold ${
-                      adjustMode === "sub" ? "bg-rose-600 text-white" : "text-slate-500"
+                      adjustMode === "sub"
+                        ? "bg-rose-600 text-white"
+                        : "opacity-70"
                     }`}
                   >
                     - Koreksi
@@ -973,8 +1455,13 @@ export default function DompetPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-800">Nominal (Rp)</label>
-                  <p className="text-[10px] text-slate-500 mb-1">
+                  <label className="block text-xs font-extrabold">
+                    Nominal (Rp)
+                  </label>
+                  <p
+                    style={{ color: persona.textMuted }}
+                    className="text-[10px] mb-1"
+                  >
                     {adjustMode === "add"
                       ? "Dicatat sebagai pemasukan/top-up di riwayat."
                       : "Dicatat sebagai koreksi pengeluaran di riwayat."}
@@ -983,13 +1470,16 @@ export default function DompetPage() {
                     type="text"
                     inputMode="numeric"
                     value={adjustAmount}
-                    onChange={(e) => setAdjustAmount(formatThousandsId(e.target.value))}
-                    className="w-full bg-white rounded-2xl px-4 py-2.5 text-lg font-extrabold tabular-nums shadow-sm"
+                    onChange={(e) =>
+                      setAdjustAmount(formatThousandsId(e.target.value))
+                    }
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-2.5 text-lg font-extrabold tabular-nums shadow-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-800 mb-1">
+                  <label className="block text-xs font-extrabold mb-1">
                     Alasan / Sumber
                   </label>
                   <input
@@ -997,15 +1487,19 @@ export default function DompetPage() {
                     value={adjustReason}
                     onChange={(e) => setAdjustReason(e.target.value)}
                     placeholder="mis. Gajian, Cashback, Selisih opname"
-                    className="w-full bg-white rounded-2xl px-4 py-2.5 text-xs font-semibold shadow-sm"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-2.5 text-xs font-semibold shadow-sm"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={adjusting}
-                  style={{ backgroundColor: persona.accent }}
-                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                    color: persona.heroText,
+                  }}
+                  className="w-full py-3.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {adjusting && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Simpan</span>
@@ -1019,7 +1513,11 @@ export default function DompetPage() {
       <BottomNav
         openCatatSignal={triggerCatat}
         streakDays={streakDays}
-        wallets={wallets.map((w) => ({ id: w.id, name: w.name, balance: w.balance }))}
+        wallets={wallets.map((w) => ({
+          id: w.id,
+          name: w.name,
+          balance: w.balance,
+        }))}
         monthlyBudget={monthlyBudget}
         monthlyExpense={monthlyExpense}
         accentColor={persona.accent}

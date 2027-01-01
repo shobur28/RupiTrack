@@ -1,29 +1,46 @@
 @import "tailwindcss";
 
+:root {
+  --rt-bg: #FFF8EE;
+  --rt-surface: #FFFFFF;
+  --rt-surface-elevated: #FFF1DC;
+  --rt-border: #F3DEC1;
+  --rt-text-primary: #1E293B;
+  --rt-text-secondary: #475569;
+  --rt-text-muted: #64748B;
+  --rt-accent: #F97316;
+  --rt-accent-soft: #FFEDD5;
+  --rt-accent-text: #9A3412;
+  --rt-hero-from: #F97316;
+  --rt-hero-to: #F59E0B;
+}
+
 @theme inline {
   /* Colors */
-  --color-cream-bg: #FFF8EE;
-  --color-surface: #FFFFFF;
-  --color-rupi-orange: #FF9F43;
-  --color-rupi-orange-dark: #FF7E36;
+  --color-cream-bg: var(--rt-bg);
+  --color-surface: var(--rt-surface);
+  --color-rupi-orange: var(--rt-accent);
+  --color-rupi-orange-dark: #EA580C;
   --color-rupi-yellow: #FFC34D;
   --color-rupi-emerald: #2ECC71;
   --color-rupi-purple: #8E6CEF;
   --color-rupi-slate: #1E293B;
-  --color-text-primary: #1E293B;
-  --color-text-muted: #64748B;
+  --color-text-primary: var(--rt-text-primary);
+  --color-text-muted: var(--rt-text-muted);
 
   /* Typography */
-  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
 
   /* Shadows */
   --shadow-soft: 0 4px 20px rgba(30, 41, 59, 0.04);
   --shadow-fab: 0 8px 24px rgba(30, 41, 59, 0.25);
 }
 
+html,
 body {
-  background-color: var(--color-cream-bg);
-  color: var(--color-text-primary);
-  font-feature-settings: "tnum" on, "lnum" on; /* tabular-nums untuk angka Rupiah */
+  background-color: var(--rt-bg);
+  color: var(--rt-text-primary);
+  font-feature-settings: "tnum" on, "lnum" on;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 250ms ease, color 250ms ease;
 }

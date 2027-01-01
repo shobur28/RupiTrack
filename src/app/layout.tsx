@@ -43,18 +43,27 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={plusJakartaSans.variable}>
-      <body className="font-sans antialiased bg-slate-100 text-[#1E293B]">
+    <html lang="id" className={plusJakartaSans.variable} suppressHydrationWarning>
+      <body className="font-sans antialiased transition-colors duration-300">
         <PwaRegister />
         <PersonaProvider>
           <SplashScreen />
           <div
-            style={{ backgroundColor: "var(--rt-bg, #FFF8EE)" }}
+            style={{
+              backgroundColor: "var(--rt-bg)",
+              color: "var(--rt-text-primary)",
+            }}
             className="min-h-screen transition-colors duration-300"
           >
             <div className="mx-auto w-full max-w-md lg:max-w-6xl lg:flex lg:gap-6 lg:px-6 lg:py-6">
               <DesktopSidebar />
-              <div className="flex-1 min-w-0 lg:rounded-[32px] lg:bg-white/55 lg:backdrop-blur-xs lg:shadow-[0_12px_40px_rgba(30,41,59,0.05)] lg:border lg:border-white/80 lg:overflow-hidden">
+              <div
+                style={{
+                  backgroundColor: "var(--rt-surface)",
+                  borderColor: "var(--rt-border)",
+                }}
+                className="flex-1 min-w-0 lg:rounded-[32px] lg:shadow-[0_12px_40px_rgba(30,41,59,0.08)] lg:border lg:overflow-hidden transition-colors duration-300"
+              >
                 {children}
               </div>
             </div>

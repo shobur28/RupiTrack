@@ -4,6 +4,13 @@ import React, { useRef } from "react";
 import { motion } from "framer-motion";
 import { Camera, ImagePlus, Loader2, Sparkles, RotateCcw } from "lucide-react";
 import { playCatatSound } from "@/lib/catatSound";
+import { usePersona } from "@/components/PersonaProvider";
+import {
+  DEFAULT_PERSONA,
+  PERSONAS,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 
 interface ReceiptScanPickerProps {
   personaId?: string;
@@ -15,6 +22,9 @@ interface ReceiptScanPickerProps {
   onClear?: () => void;
 }
 
+const isPersonaId = (id: string | undefined): id is PersonaId =>
+  Boolean(id && Object.prototype.hasOwnProperty.call(PERSONAS, id));
+
 export default function ReceiptScanPicker({
   personaId,
   accentColor,
@@ -24,13 +34,19 @@ export default function ReceiptScanPicker({
   onSelectFile,
   onClear,
 }: ReceiptScanPickerProps) {
+  const { personaId: ctxPersonaId, persona: ctxPersona } = usePersona();
+  const resolvedId = personaId || ctxPersonaId;
+  const persona: PersonaConfig = isPersonaId(resolvedId)
+    ? PERSONAS[resolvedId]
+    : ctxPersona ?? DEFAULT_PERSONA;
+
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    playCatatSound("tap", { personaId });
+    playCatatSound("tap", { personaId: resolvedId });
     onSelectFile(file);
     e.target.value = "";
   };
@@ -57,8 +73,12 @@ export default function ReceiptScanPicker({
 
       {/* Area Preview + Scan Laser */}
       <div
-        style={{ backgroundColor: accentSoft }}
-        className="relative h-44 w-full rounded-2xl overflow-hidden flex flex-col items-center justify-center border border-dashed border-slate-300/80"
+        style={{
+          backgroundColor: previewUrl ? persona.surfaceElevated : accentSoft,
+          borderColor: persona.border,
+          color: persona.textPrimary,
+        }}
+        className="relative h-44 w-full rounded-2xl overflow-hidden flex flex-col items-center justify-center border border-dashed transition-colors duration-300"
       >
         {previewUrl ? (
           <>
@@ -73,12 +93,15 @@ export default function ReceiptScanPicker({
                 initial={{ top: "0%" }}
                 animate={{ top: ["0%", "92%", "0%"] }}
                 transition={{ duration: 1.7, repeat: Infinity, ease: "easeInOut" }}
-                style={{ backgroundColor: accentColor }}
-                className="absolute left-0 right-0 h-1 shadow-[0_0_14px_rgba(255,159,67,0.9)]"
+                style={{
+                  backgroundColor: accentColor,
+                  boxShadow: `0 0 14px ${accentColor}`,
+                }}
+                className="absolute left-0 right-0 h-1"
               />
             )}
             {scanning && (
-              <div className="absolute inset-0 bg-slate-950/35 backdrop-blur-[1px] flex flex-col items-center justify-center text-white gap-1.5">
+              <div className="absolute inset-0 bg-slate-950/45 backdrop-blur-[1px] flex flex-col items-center justify-center text-white gap-1.5">
                 <Loader2 className="w-6 h-6 animate-spin" />
                 <span className="text-xs font-extrabold">
                   Membaca struk dengan AI...
@@ -92,10 +115,13 @@ export default function ReceiptScanPicker({
               className="w-6 h-6 mx-auto"
               style={{ color: accentColor }}
             />
-            <p className="text-xs font-extrabold text-slate-700">
+            <p className="text-xs font-extrabold">
               Upload foto struk dari Kamera atau Galeri
             </p>
-            <p className="text-[11px] text-slate-500">
+            <p
+              style={{ color: persona.textMuted }}
+              className="text-[11px] font-medium"
+            >
               JPG, PNG, WEBP, atau HEIC
             </p>
           </div>
@@ -109,11 +135,14 @@ export default function ReceiptScanPicker({
           type="button"
           disabled={scanning}
           onClick={() => {
-            playCatatSound("tap", { personaId });
+            playCatatSound("tap", { personaId: resolvedId });
             cameraInputRef.current?.click();
           }}
-          style={{ backgroundColor: accentColor }}
-          className="py-2.5 px-3 rounded-2xl text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50"
+          style={{
+            backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+            color: persona.heroText,
+          }}
+          className="py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50"
         >
           <Camera className="w-4 h-4" />
           <span>Kamera</span>
@@ -124,10 +153,15 @@ export default function ReceiptScanPicker({
           type="button"
           disabled={scanning}
           onClick={() => {
-            playCatatSound("tap", { personaId });
+            playCatatSound("tap", { personaId: resolvedId });
             galleryInputRef.current?.click();
           }}
-          className="py-2.5 px-3 rounded-2xl bg-white text-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm border border-slate-200 disabled:opacity-50"
+          style={{
+            backgroundColor: persona.surfaceElevated,
+            borderColor: persona.border,
+            color: persona.textPrimary,
+          }}
+          className="py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm border disabled:opacity-50"
         >
           <ImagePlus className="w-4 h-4" />
           <span>Pilih Galeri</span>
@@ -138,10 +172,11 @@ export default function ReceiptScanPicker({
         <button
           type="button"
           onClick={() => {
-            playCatatSound("tap", { personaId });
+            playCatatSound("tap", { personaId: resolvedId });
             onClear();
           }}
-          className="w-full py-1.5 text-[11px] font-bold text-slate-500 hover:text-slate-800 inline-flex items-center justify-center gap-1"
+          style={{ color: persona.textMuted }}
+          className="w-full py-1.5 text-[11px] font-bold hover:opacity-80 inline-flex items-center justify-center gap-1"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Ganti / Hapus Foto</span>

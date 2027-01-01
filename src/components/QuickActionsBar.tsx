@@ -92,62 +92,72 @@ const BILL_TYPE_META: Record<
     label: string;
     defaultCategory: string;
     icon: React.ComponentType<{ className?: string }>;
-    badgeClass: string;
+    badgeLight: string;
+    badgeDark: string;
   }
 > = {
   pln: {
     label: "Listrik PLN",
     defaultCategory: "Tagihan",
     icon: Zap,
-    badgeClass: "bg-amber-50 text-amber-600 border-amber-200/70",
+    badgeLight: "bg-amber-50 text-amber-600 border-amber-200/70",
+    badgeDark: "bg-amber-500/15 text-amber-300 border-amber-500/30",
   },
   spotify: {
     label: "Musik / Spotify",
     defaultCategory: "Hiburan",
     icon: Music,
-    badgeClass: "bg-emerald-50 text-emerald-600 border-emerald-200/70",
+    badgeLight: "bg-emerald-50 text-emerald-600 border-emerald-200/70",
+    badgeDark: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
   },
   internet: {
     label: "Internet & WiFi",
     defaultCategory: "Tagihan",
     icon: Wifi,
-    badgeClass: "bg-sky-50 text-sky-600 border-sky-200/70",
+    badgeLight: "bg-sky-50 text-sky-600 border-sky-200/70",
+    badgeDark: "bg-sky-500/15 text-sky-300 border-sky-500/30",
   },
   water: {
     label: "Air / PDAM",
     defaultCategory: "Tagihan",
     icon: Droplets,
-    badgeClass: "bg-cyan-50 text-cyan-600 border-cyan-200/70",
+    badgeLight: "bg-cyan-50 text-cyan-600 border-cyan-200/70",
+    badgeDark: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
   },
   loan: {
     label: "Cicilan",
     defaultCategory: "Cicilan",
     icon: CreditCard,
-    badgeClass: "bg-rose-50 text-rose-600 border-rose-200/70",
+    badgeLight: "bg-rose-50 text-rose-600 border-rose-200/70",
+    badgeDark: "bg-rose-500/15 text-rose-300 border-rose-500/30",
   },
   streaming: {
     label: "Streaming / TV",
     defaultCategory: "Hiburan",
     icon: Tv,
-    badgeClass: "bg-purple-50 text-purple-600 border-purple-200/70",
+    badgeLight: "bg-purple-50 text-purple-600 border-purple-200/70",
+    badgeDark: "bg-purple-500/15 text-purple-300 border-purple-500/30",
   },
   telco: {
     label: "Pulsa & Paket",
     defaultCategory: "Komunikasi",
     icon: Smartphone,
-    badgeClass: "bg-indigo-50 text-indigo-600 border-indigo-200/70",
+    badgeLight: "bg-indigo-50 text-indigo-600 border-indigo-200/70",
+    badgeDark: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
   },
   insurance: {
     label: "Asuransi / BPJS",
     defaultCategory: "Kesehatan",
     icon: Shield,
-    badgeClass: "bg-teal-50 text-teal-600 border-teal-200/70",
+    badgeLight: "bg-teal-50 text-teal-600 border-teal-200/70",
+    badgeDark: "bg-teal-500/15 text-teal-300 border-teal-500/30",
   },
   general: {
     label: "Tagihan Rutin",
     defaultCategory: "Tagihan",
     icon: Receipt,
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    badgeLight: "bg-slate-100 text-slate-700 border-slate-200",
+    badgeDark: "bg-slate-800 text-slate-300 border-slate-700",
   },
 };
 
@@ -261,6 +271,7 @@ export default function QuickActionsBar({
   const persona =
     (personaId && personaId in PERSONAS ? PERSONAS[personaId] : ctxPersona) ??
     DEFAULT_PERSONA;
+  const isDark = Boolean(persona.isDark);
 
   const [activeModal, setActiveModal] = useState<
     null | "transfer" | "goals" | "ai" | "bills"
@@ -406,6 +417,36 @@ export default function QuickActionsBar({
         .reduce((acc, b) => acc + Number(b.amount || 0), 0),
     [bills, currentPeriod]
   );
+
+  const surfaceStyle: React.CSSProperties = useMemo(
+    () => ({
+      backgroundColor: persona.surface,
+      borderColor: persona.border,
+      color: persona.textPrimary,
+    }),
+    [persona.border, persona.surface, persona.textPrimary]
+  );
+
+  const elevatedStyle: React.CSSProperties = useMemo(
+    () => ({
+      backgroundColor: persona.surfaceElevated,
+      borderColor: persona.border,
+      color: persona.textPrimary,
+    }),
+    [persona.border, persona.surfaceElevated, persona.textPrimary]
+  );
+
+  const heroCtaStyle: React.CSSProperties = useMemo(
+    () => ({
+      backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+      color: persona.heroText,
+    }),
+    [persona.heroFrom, persona.heroText, persona.heroTo]
+  );
+
+  const errorBannerClass = isDark
+    ? "text-xs font-bold text-rose-300 bg-rose-950/60 border border-rose-800/60 rounded-2xl px-3 py-2"
+    : "text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-2xl px-3 py-2";
 
   const openTransfer = () => {
     setErrorMsg(null);
@@ -921,7 +962,10 @@ export default function QuickActionsBar({
 
   return (
     <>
-      <div className="grid grid-cols-4 gap-2 bg-white rounded-3xl p-3 shadow-[0_4px_20px_rgba(30,41,59,0.04)]">
+      <div
+        style={surfaceStyle}
+        className="grid grid-cols-4 gap-2 border rounded-3xl p-3 shadow-[0_4px_20px_rgba(30,41,59,0.04)] transition-colors duration-300"
+      >
         {actions.map((act) => {
           const Icon = act.icon;
           return (
@@ -930,17 +974,23 @@ export default function QuickActionsBar({
               whileTap={{ scale: 0.92 }}
               type="button"
               onClick={act.onClick}
-              className="relative flex flex-col items-center justify-center gap-1.5 py-2 px-1 rounded-2xl hover:bg-slate-50 transition-colors"
+              className="relative flex flex-col items-center justify-center gap-1.5 py-2 px-1 rounded-2xl hover:opacity-90 transition-opacity"
             >
               {act.key === "bills" && unpaidTotal > 0 && (
-                <span className="absolute top-1.5 right-2.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
+                <span
+                  style={{ borderColor: persona.surface }}
+                  className="absolute top-1.5 right-2.5 w-2 h-2 rounded-full bg-rose-500 ring-2"
+                />
               )}
               <div
                 className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm ${act.bg}`}
               >
                 <Icon className="w-4 h-4" />
               </div>
-              <span className="text-[10px] font-bold text-slate-700 leading-tight text-center line-clamp-1">
+              <span
+                style={{ color: persona.textSecondary }}
+                className="text-[10px] font-bold leading-tight text-center line-clamp-1"
+              >
                 {act.label}
               </span>
             </motion.button>
@@ -954,29 +1004,45 @@ export default function QuickActionsBar({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/55 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md lg:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl text-[#1E293B]"
+              style={{
+                backgroundColor: persona.bg,
+                borderColor: persona.border,
+                color: persona.textPrimary,
+              }}
+              className="w-full max-w-md lg:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl transition-colors duration-300"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4 lg:hidden" />
+              <div
+                style={{ backgroundColor: persona.border }}
+                className="w-10 h-1 rounded-full mx-auto mb-4 lg:hidden"
+              />
 
               {/* Modal Transfer */}
               {activeModal === "transfer" && (
                 <>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-xl bg-[#FF7A45]/15 text-[#FF7A45] flex items-center justify-center">
+                      <span
+                        style={{
+                          backgroundColor: persona.accentSoft,
+                          color: persona.accent,
+                        }}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center"
+                      >
                         <ArrowLeftRight className="w-4 h-4" />
                       </span>
                       <div>
                         <h3 className="text-base font-extrabold">Pindah Kas</h3>
-                        <p className="text-[11px] text-slate-500">
+                        <p
+                          style={{ color: persona.textMuted }}
+                          className="text-[11px]"
+                        >
                           Transfer saldo antar dompet tanpa mengurangi total aset.
                         </p>
                       </div>
@@ -984,7 +1050,8 @@ export default function QuickActionsBar({
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                      style={surfaceStyle}
+                      className="w-8 h-8 rounded-full border flex items-center justify-center shadow-sm"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -993,13 +1060,17 @@ export default function QuickActionsBar({
                   <form onSubmit={handleTransferSubmit} className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                        <label
+                          style={{ color: persona.textMuted }}
+                          className="block text-[11px] font-bold mb-1"
+                        >
                           Dari Dompet
                         </label>
                         <select
                           value={fromWalletId}
                           onChange={(e) => setFromWalletId(e.target.value)}
-                          className="w-full bg-white rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                          style={surfaceStyle}
+                          className="w-full rounded-2xl border px-3 py-2.5 text-xs font-bold shadow-sm focus:outline-none"
                         >
                           {wallets.map((w) => (
                             <option key={w.id} value={w.id}>
@@ -1009,13 +1080,17 @@ export default function QuickActionsBar({
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                        <label
+                          style={{ color: persona.textMuted }}
+                          className="block text-[11px] font-bold mb-1"
+                        >
                           Ke Dompet
                         </label>
                         <select
                           value={toWalletId}
                           onChange={(e) => setToWalletId(e.target.value)}
-                          className="w-full bg-white rounded-2xl px-3 py-2.5 text-xs font-bold shadow-sm"
+                          style={surfaceStyle}
+                          className="w-full rounded-2xl border px-3 py-2.5 text-xs font-bold shadow-sm focus:outline-none"
                         >
                           {wallets.map((w) => (
                             <option key={w.id} value={w.id}>
@@ -1027,11 +1102,20 @@ export default function QuickActionsBar({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                      <label
+                        style={{ color: persona.textMuted }}
+                        className="block text-[11px] font-bold mb-1"
+                      >
                         Nominal (Rp)
                       </label>
-                      <div className="flex items-center bg-white rounded-2xl px-4 py-3 shadow-sm">
-                        <span className="text-sm font-extrabold text-slate-400 mr-1.5">
+                      <div
+                        style={surfaceStyle}
+                        className="flex items-center rounded-2xl border px-4 py-3 shadow-sm"
+                      >
+                        <span
+                          style={{ color: persona.textMuted }}
+                          className="text-sm font-extrabold mr-1.5"
+                        >
                           Rp
                         </span>
                         <input
@@ -1042,13 +1126,16 @@ export default function QuickActionsBar({
                             setTransferAmount(formatThousandsId(e.target.value))
                           }
                           placeholder="0"
-                          className="w-full text-base font-extrabold tabular-nums focus:outline-none"
+                          className="w-full bg-transparent text-base font-extrabold tabular-nums focus:outline-none"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                      <label
+                        style={{ color: persona.textMuted }}
+                        className="block text-[11px] font-bold mb-1"
+                      >
                         Catatan (Opsional)
                       </label>
                       <input
@@ -1056,20 +1143,18 @@ export default function QuickActionsBar({
                         value={transferNote}
                         onChange={(e) => setTransferNote(e.target.value)}
                         placeholder="mis. Top up e-wallet harian"
-                        className="w-full bg-white rounded-2xl px-4 py-2.5 text-xs font-semibold shadow-sm"
+                        style={surfaceStyle}
+                        className="w-full rounded-2xl border px-4 py-2.5 text-xs font-semibold shadow-sm focus:outline-none"
                       />
                     </div>
 
-                    {errorMsg && (
-                      <p className="text-xs font-bold text-rose-600 bg-rose-50 rounded-2xl px-3 py-2">
-                        {errorMsg}
-                      </p>
-                    )}
+                    {errorMsg && <p className={errorBannerClass}>{errorMsg}</p>}
 
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                      style={heroCtaStyle}
+                      className="w-full py-3.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
                     >
                       {submitting ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1087,12 +1172,21 @@ export default function QuickActionsBar({
                 <>
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-xl bg-[#8E6CEF]/15 text-[#8E6CEF] flex items-center justify-center">
+                      <span
+                        style={{
+                          backgroundColor: persona.accentSoft,
+                          color: persona.accent,
+                        }}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center"
+                      >
                         <Target className="w-4 h-4" />
                       </span>
                       <div>
                         <h3 className="text-base font-extrabold">Target Impian</h3>
-                        <p className="text-[11px] text-slate-500">
+                        <p
+                          style={{ color: persona.textMuted }}
+                          className="text-[11px]"
+                        >
                           Terkumpul <b>{formatRupiah(totalGoalSaved)}</b> /{" "}
                           {formatRupiah(totalGoalTarget)}
                         </p>
@@ -1102,7 +1196,8 @@ export default function QuickActionsBar({
                       <button
                         type="button"
                         onClick={openAddGoalForm}
-                        className="inline-flex items-center gap-1 bg-[#8E6CEF] text-white px-3 py-1.5 rounded-full text-xs font-extrabold shadow-sm active:scale-95"
+                        style={heroCtaStyle}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-extrabold shadow-sm active:scale-95"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Target</span>
@@ -1110,7 +1205,8 @@ export default function QuickActionsBar({
                       <button
                         type="button"
                         onClick={() => setActiveModal(null)}
-                        className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                        style={surfaceStyle}
+                        className="w-8 h-8 rounded-full border flex items-center justify-center shadow-sm"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -1118,18 +1214,17 @@ export default function QuickActionsBar({
                   </div>
 
                   {errorMsg && (
-                    <p className="text-xs font-bold text-rose-600 bg-rose-50 rounded-2xl px-3 py-2 mb-3">
-                      {errorMsg}
-                    </p>
+                    <p className={`${errorBannerClass} mb-3`}>{errorMsg}</p>
                   )}
 
                   {isGoalFormOpen && (
                     <form
                       onSubmit={handleSaveGoal}
-                      className="bg-white rounded-3xl p-4 shadow-sm space-y-3 mb-3"
+                      style={surfaceStyle}
+                      className="rounded-3xl border p-4 shadow-sm space-y-3 mb-3"
                     >
                       <div className="flex items-center justify-between">
-                        <p className="text-xs font-black text-slate-900">
+                        <p className="text-xs font-black">
                           {editingGoalId
                             ? "Edit Target Impian"
                             : "Tambah Target Impian"}
@@ -1140,14 +1235,18 @@ export default function QuickActionsBar({
                             setIsGoalFormOpen(false);
                             setEditingGoalId(null);
                           }}
-                          className="text-[11px] font-bold text-slate-400 hover:text-slate-700"
+                          style={{ color: persona.textMuted }}
+                          className="text-[11px] font-bold hover:opacity-80"
                         >
                           Batal
                         </button>
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                        <label
+                          style={{ color: persona.textMuted }}
+                          className="block text-[11px] font-bold mb-1"
+                        >
                           Nama Target
                         </label>
                         <input
@@ -1156,17 +1255,27 @@ export default function QuickActionsBar({
                           value={goalTitle}
                           onChange={(e) => setGoalTitle(e.target.value)}
                           placeholder="mis. Dana Darurat, Liburan Bali, Ban Mobil"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:bg-white"
+                          style={elevatedStyle}
+                          className="w-full border rounded-2xl px-3.5 py-2.5 text-xs font-bold focus:outline-none"
                         />
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Target Nominal (Rp)
                           </label>
-                          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5">
-                            <span className="text-xs font-extrabold text-slate-400 mr-1">
+                          <div
+                            style={elevatedStyle}
+                            className="flex items-center border rounded-2xl px-3 py-2.5"
+                          >
+                            <span
+                              style={{ color: persona.textMuted }}
+                              className="text-xs font-extrabold mr-1"
+                            >
                               Rp
                             </span>
                             <input
@@ -1186,11 +1295,20 @@ export default function QuickActionsBar({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Sudah Terkumpul (Rp)
                           </label>
-                          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5">
-                            <span className="text-xs font-extrabold text-slate-400 mr-1">
+                          <div
+                            style={elevatedStyle}
+                            className="flex items-center border rounded-2xl px-3 py-2.5"
+                          >
+                            <span
+                              style={{ color: persona.textMuted }}
+                              className="text-xs font-extrabold mr-1"
+                            >
                               Rp
                             </span>
                             <input
@@ -1211,13 +1329,17 @@ export default function QuickActionsBar({
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Dompet Sumber
                           </label>
                           <select
                             value={goalWalletId}
                             onChange={(e) => setGoalWalletId(e.target.value)}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs font-bold"
+                            style={elevatedStyle}
+                            className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold"
                           >
                             {wallets.length === 0 ? (
                               <option value="">Dompet Utama</option>
@@ -1232,21 +1354,26 @@ export default function QuickActionsBar({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Target Tanggal (Opsional)
                           </label>
                           <input
                             type="date"
                             value={goalTargetDate}
                             onChange={(e) => setGoalTargetDate(e.target.value)}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs font-bold"
+                            style={elevatedStyle}
+                            className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold"
                           />
                         </div>
                       </div>
 
                       <button
                         type="submit"
-                        className="w-full py-3 rounded-full bg-[#8E6CEF] text-white text-xs font-extrabold shadow-sm active:scale-95"
+                        style={heroCtaStyle}
+                        className="w-full py-3 rounded-full text-xs font-extrabold shadow-sm active:scale-95"
                       >
                         {editingGoalId ? "Simpan Target" : "Buat Target Impian"}
                       </button>
@@ -1255,7 +1382,10 @@ export default function QuickActionsBar({
 
                   <div className="space-y-2.5">
                     {goals.length === 0 ? (
-                      <div className="bg-white rounded-2xl p-5 text-center text-xs text-slate-500 shadow-sm">
+                      <div
+                        style={surfaceStyle}
+                        className="rounded-2xl border p-5 text-center text-xs shadow-sm"
+                      >
                         Belum ada target impian. Klik <b>+ Target</b> untuk mulai
                         nabung.
                       </div>
@@ -1283,29 +1413,40 @@ export default function QuickActionsBar({
                         return (
                           <div
                             key={goal.id}
-                            className="bg-white rounded-2xl p-3.5 shadow-sm space-y-2.5"
+                            style={surfaceStyle}
+                            className="rounded-2xl border p-3.5 shadow-sm space-y-2.5"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-50 text-[#8E6CEF]">
+                                  <span
+                                    style={{
+                                      backgroundColor: persona.accentSoft,
+                                      color: persona.accentText,
+                                    }}
+                                    className="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                                  >
                                     {pct}% Tercapai
                                   </span>
                                   {goal.targetDate && (
-                                    <span className="text-[10px] font-semibold text-slate-400">
+                                    <span
+                                      style={{ color: persona.textMuted }}
+                                      className="text-[10px] font-semibold"
+                                    >
                                       Target {goal.targetDate}
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-sm font-black text-slate-900 mt-0.5 truncate">
+                                <p className="text-sm font-black mt-0.5 truncate">
                                   {goal.title}
                                 </p>
-                                <p className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                                <p
+                                  style={{ color: persona.textMuted }}
+                                  className="text-[11px] font-semibold tabular-nums"
+                                >
                                   {formatRupiah(goal.savedAmount)} /{" "}
                                   {formatRupiah(goal.targetAmount)} ·{" "}
-                                  <span className="text-slate-400">
-                                    {walletName}
-                                  </span>
+                                  <span>{walletName}</span>
                                 </p>
                               </div>
 
@@ -1314,7 +1455,8 @@ export default function QuickActionsBar({
                                   type="button"
                                   onClick={() => openEditGoalForm(goal)}
                                   aria-label={`Edit ${goal.title}`}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                                  style={{ color: persona.textMuted }}
+                                  className="p-1.5 rounded-lg hover:opacity-80"
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
@@ -1326,30 +1468,45 @@ export default function QuickActionsBar({
                                     )
                                   }
                                   aria-label={`Hapus ${goal.title}`}
-                                  className="p-1.5 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50"
+                                  className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
 
-                            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              style={{ backgroundColor: persona.surfaceElevated }}
+                              className="h-2 w-full rounded-full overflow-hidden"
+                            >
                               <div
-                                style={{ width: `${pct}%` }}
-                                className="h-full rounded-full bg-[#8E6CEF] transition-all duration-300"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: persona.accent,
+                                }}
+                                className="h-full rounded-full transition-all duration-300"
                               />
                             </div>
 
                             {isDeleting ? (
-                              <div className="flex items-center justify-between gap-2 bg-rose-50 rounded-xl px-3 py-2">
-                                <span className="text-[11px] font-bold text-rose-700">
+                              <div
+                                className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 ${
+                                  isDark ? "bg-rose-950/60" : "bg-rose-50"
+                                }`}
+                              >
+                                <span
+                                  className={`text-[11px] font-bold ${
+                                    isDark ? "text-rose-300" : "text-rose-700"
+                                  }`}
+                                >
                                   Hapus target ini?
                                 </span>
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteGoalId(null)}
-                                    className="px-2.5 py-1 rounded-lg bg-white text-[11px] font-bold text-slate-600"
+                                    style={surfaceStyle}
+                                    className="px-2.5 py-1 rounded-lg border text-[11px] font-bold"
                                   >
                                     Batal
                                   </button>
@@ -1364,8 +1521,14 @@ export default function QuickActionsBar({
                               </div>
                             ) : isCustomOpen ? (
                               <div className="flex items-center gap-1.5">
-                                <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-                                  <span className="text-[11px] font-extrabold text-slate-400 mr-1">
+                                <div
+                                  style={elevatedStyle}
+                                  className="flex-1 flex items-center border rounded-xl px-2.5 py-1.5"
+                                >
+                                  <span
+                                    style={{ color: persona.textMuted }}
+                                    className="text-[11px] font-extrabold mr-1"
+                                  >
                                     Rp
                                   </span>
                                   <input
@@ -1390,7 +1553,11 @@ export default function QuickActionsBar({
                                       parseThousandsId(customTopupAmount)
                                     )
                                   }
-                                  className="px-3 py-1.5 rounded-xl bg-[#8E6CEF] text-white text-xs font-extrabold disabled:opacity-50"
+                                  style={{
+                                    backgroundColor: persona.accent,
+                                    color: "#FFFFFF",
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold disabled:opacity-50"
                                 >
                                   {isBusy ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1404,7 +1571,8 @@ export default function QuickActionsBar({
                                     setCustomTopupGoalId(null);
                                     setCustomTopupAmount("");
                                   }}
-                                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold"
+                                  style={elevatedStyle}
+                                  className="px-2.5 py-1.5 rounded-xl border text-xs font-bold"
                                 >
                                   Batal
                                 </button>
@@ -1419,7 +1587,11 @@ export default function QuickActionsBar({
                                     onClick={() =>
                                       void handleContributeGoal(goal, preset)
                                     }
-                                    className="px-2.5 py-1 rounded-full bg-purple-50 text-[#8E6CEF] text-[11px] font-extrabold inline-flex items-center gap-1 hover:bg-purple-100 disabled:opacity-50 active:scale-95"
+                                    style={{
+                                      backgroundColor: persona.accentSoft,
+                                      color: persona.accentText,
+                                    }}
+                                    className="px-2.5 py-1 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 hover:opacity-85 disabled:opacity-50 active:scale-95"
                                   >
                                     {isBusy ? (
                                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -1436,7 +1608,8 @@ export default function QuickActionsBar({
                                     setCustomTopupGoalId(goal.id);
                                     setCustomTopupAmount("");
                                   }}
-                                  className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-extrabold hover:bg-slate-200 disabled:opacity-50"
+                                  style={elevatedStyle}
+                                  className="px-2.5 py-1 rounded-full border text-[11px] font-extrabold hover:opacity-85 disabled:opacity-50"
                                 >
                                   Nominal Lain
                                 </button>
@@ -1455,12 +1628,21 @@ export default function QuickActionsBar({
                 <>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 flex items-center justify-center">
+                      <span
+                        style={{
+                          backgroundColor: persona.accentSoft,
+                          color: persona.accent,
+                        }}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center"
+                      >
                         <Sparkles className="w-4 h-4" />
                       </span>
                       <div>
                         <h3 className="text-base font-extrabold">AI Advice</h3>
-                        <p className="text-[11px] text-slate-500">
+                        <p
+                          style={{ color: persona.textMuted }}
+                          className="text-[11px]"
+                        >
                           Evaluasi cepat arus kas & tagihan rutin kamu.
                         </p>
                       </div>
@@ -1468,32 +1650,53 @@ export default function QuickActionsBar({
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                      style={surfaceStyle}
+                      className="w-8 h-8 rounded-full border flex items-center justify-center shadow-sm"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
                   {aiLoading ? (
-                    <div className="bg-white rounded-3xl p-6 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-500">
-                      <Loader2 className="w-5 h-5 animate-spin text-sky-500" />
+                    <div
+                      style={surfaceStyle}
+                      className="rounded-3xl border p-6 flex flex-col items-center justify-center gap-2 text-xs font-bold"
+                    >
+                      <Loader2
+                        className="w-5 h-5 animate-spin"
+                        style={{ color: persona.accent }}
+                      />
                       <span>Menganalisis kondisi keuangan...</span>
                     </div>
                   ) : (
-                    <div className="bg-white rounded-3xl p-4 shadow-sm space-y-3">
-                      <p className="text-sm font-black text-slate-900">
-                        {aiAdvice?.headline}
-                      </p>
-                      <p className="text-xs text-slate-600 leading-relaxed">
+                    <div
+                      style={surfaceStyle}
+                      className="rounded-3xl border p-4 shadow-sm space-y-3"
+                    >
+                      <p className="text-sm font-black">{aiAdvice?.headline}</p>
+                      <p
+                        style={{ color: persona.textSecondary }}
+                        className="text-xs leading-relaxed"
+                      >
                         {aiAdvice?.summary}
                       </p>
-                      <ul className="space-y-1.5 text-xs text-slate-700 list-disc pl-4">
+                      <ul
+                        style={{ color: persona.textPrimary }}
+                        className="space-y-1.5 text-xs list-disc pl-4"
+                      >
                         {(aiAdvice?.tips ?? []).map((tip, i) => (
                           <li key={i}>{tip}</li>
                         ))}
                       </ul>
                       {aiAdvice?.actionItem && (
-                        <div className="rounded-2xl bg-sky-50 px-3 py-2.5 text-[11px] font-bold text-sky-800">
+                        <div
+                          style={{
+                            backgroundColor: persona.accentSoft,
+                            color: persona.accentText,
+                            borderColor: persona.border,
+                          }}
+                          className="rounded-2xl border px-3 py-2.5 text-[11px] font-bold"
+                        >
                           Langkah berikutnya: {aiAdvice.actionItem}
                         </div>
                       )}
@@ -1507,14 +1710,23 @@ export default function QuickActionsBar({
                 <>
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center">
+                      <span
+                        style={{
+                          backgroundColor: persona.accentSoft,
+                          color: persona.accent,
+                        }}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center"
+                      >
                         <CalendarClock className="w-4 h-4" />
                       </span>
                       <div>
                         <h3 className="text-base font-extrabold">
                           Pembayaran Rutin
                         </h3>
-                        <p className="text-[11px] text-slate-500">
+                        <p
+                          style={{ color: persona.textMuted }}
+                          className="text-[11px]"
+                        >
                           Belum bayar bulan ini: <b>{formatRupiah(unpaidTotal)}</b>
                         </p>
                       </div>
@@ -1523,8 +1735,8 @@ export default function QuickActionsBar({
                       <button
                         type="button"
                         onClick={openAddBillForm}
-                        style={{ backgroundColor: persona.accent }}
-                        className="inline-flex items-center gap-1 text-white px-3 py-1.5 rounded-full text-xs font-extrabold shadow-sm active:scale-95"
+                        style={heroCtaStyle}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-extrabold shadow-sm active:scale-95"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Tambah</span>
@@ -1532,7 +1744,8 @@ export default function QuickActionsBar({
                       <button
                         type="button"
                         onClick={() => setActiveModal(null)}
-                        className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"
+                        style={surfaceStyle}
+                        className="w-8 h-8 rounded-full border flex items-center justify-center shadow-sm"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -1540,18 +1753,17 @@ export default function QuickActionsBar({
                   </div>
 
                   {errorMsg && (
-                    <p className="text-xs font-bold text-rose-600 bg-rose-50 rounded-2xl px-3 py-2 mb-3">
-                      {errorMsg}
-                    </p>
+                    <p className={`${errorBannerClass} mb-3`}>{errorMsg}</p>
                   )}
 
                   {isBillFormOpen ? (
                     <form
                       onSubmit={handleSaveBill}
-                      className="bg-white rounded-3xl p-4 shadow-sm space-y-3 mb-3"
+                      style={surfaceStyle}
+                      className="rounded-3xl border p-4 shadow-sm space-y-3 mb-3"
                     >
                       <div className="flex items-center justify-between">
-                        <p className="text-xs font-black text-slate-900">
+                        <p className="text-xs font-black">
                           {editingBillId
                             ? "Edit Pembayaran Rutin"
                             : "Tambah Pembayaran Rutin"}
@@ -1562,26 +1774,37 @@ export default function QuickActionsBar({
                             setIsBillFormOpen(false);
                             setEditingBillId(null);
                           }}
-                          className="text-[11px] font-bold text-slate-400 hover:text-slate-700"
+                          style={{ color: persona.textMuted }}
+                          className="text-[11px] font-bold hover:opacity-80"
                         >
                           Batal
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between rounded-2xl bg-slate-50 border border-slate-100 px-3 py-2.5">
+                      <div
+                        style={elevatedStyle}
+                        className="flex items-center justify-between rounded-2xl border px-3 py-2.5"
+                      >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${BILL_TYPE_META[detectedPreviewType].badgeClass}`}
+                            className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                              isDark
+                                ? BILL_TYPE_META[detectedPreviewType].badgeDark
+                                : BILL_TYPE_META[detectedPreviewType].badgeLight
+                            }`}
                           >
                             <PreviewIcon className="w-4 h-4" />
                           </span>
                           <div className="min-w-0">
-                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                            <p
+                              style={{ color: persona.textMuted }}
+                              className="text-[10px] font-extrabold uppercase tracking-wider"
+                            >
                               {billTypeMode === "auto"
                                 ? "Auto-Detect Tipe Tagihan"
                                 : "Tipe Dipilih Manual"}
                             </p>
-                            <p className="text-xs font-black text-slate-800 truncate">
+                            <p className="text-xs font-black truncate">
                               {BILL_TYPE_META[detectedPreviewType].label}
                             </p>
                           </div>
@@ -1598,7 +1821,8 @@ export default function QuickActionsBar({
                               );
                             }
                           }}
-                          className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-700"
+                          style={surfaceStyle}
+                          className="border rounded-xl px-2 py-1 text-[11px] font-bold"
                         >
                           <option value="auto">Otomatis</option>
                           {(Object.keys(BILL_TYPE_META) as BillTypeKey[]).map(
@@ -1612,7 +1836,10 @@ export default function QuickActionsBar({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                        <label
+                          style={{ color: persona.textMuted }}
+                          className="block text-[11px] font-bold mb-1"
+                        >
                           Judul Tagihan
                         </label>
                         <input
@@ -1630,17 +1857,27 @@ export default function QuickActionsBar({
                             }
                           }}
                           placeholder="mis. Tagihan Spotify, Listrik PLN, WiFi Rumah"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:bg-white"
+                          style={elevatedStyle}
+                          className="w-full border rounded-2xl px-3.5 py-2.5 text-xs font-bold focus:outline-none"
                         />
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Nominal (Rp)
                           </label>
-                          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5">
-                            <span className="text-xs font-extrabold text-slate-400 mr-1">
+                          <div
+                            style={elevatedStyle}
+                            className="flex items-center border rounded-2xl px-3 py-2.5"
+                          >
+                            <span
+                              style={{ color: persona.textMuted }}
+                              className="text-xs font-extrabold mr-1"
+                            >
                               Rp
                             </span>
                             <input
@@ -1658,13 +1895,17 @@ export default function QuickActionsBar({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Setiap Tanggal
                           </label>
                           <select
                             value={billDueDay}
                             onChange={(e) => setBillDueDay(e.target.value)}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs font-bold"
+                            style={elevatedStyle}
+                            className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold"
                           >
                             {Array.from({ length: 31 }, (_, i) => i + 1).map(
                               (d) => (
@@ -1679,13 +1920,17 @@ export default function QuickActionsBar({
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Dompet Bayar
                           </label>
                           <select
                             value={billWalletId}
                             onChange={(e) => setBillWalletId(e.target.value)}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs font-bold"
+                            style={elevatedStyle}
+                            className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold"
                           >
                             {wallets.length === 0 ? (
                               <option value="">Dompet Utama</option>
@@ -1700,7 +1945,10 @@ export default function QuickActionsBar({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          <label
+                            style={{ color: persona.textMuted }}
+                            className="block text-[11px] font-bold mb-1"
+                          >
                             Kategori Catatan
                           </label>
                           <input
@@ -1708,15 +1956,16 @@ export default function QuickActionsBar({
                             value={billCategory}
                             onChange={(e) => setBillCategory(e.target.value)}
                             placeholder="Tagihan / Hiburan"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs font-bold"
+                            style={elevatedStyle}
+                            className="w-full border rounded-2xl px-3 py-2.5 text-xs font-bold"
                           />
                         </div>
                       </div>
 
                       <button
                         type="submit"
-                        style={{ backgroundColor: persona.accent }}
-                        className="w-full py-3 rounded-full text-white text-xs font-extrabold shadow-sm active:scale-95"
+                        style={heroCtaStyle}
+                        className="w-full py-3 rounded-full text-xs font-extrabold shadow-sm active:scale-95"
                       >
                         {editingBillId
                           ? "Simpan Perubahan"
@@ -1727,7 +1976,10 @@ export default function QuickActionsBar({
 
                   <div className="space-y-2">
                     {sortedBills.length === 0 ? (
-                      <div className="bg-white rounded-2xl p-5 text-center text-xs text-slate-500 shadow-sm">
+                      <div
+                        style={surfaceStyle}
+                        className="rounded-2xl border p-5 text-center text-xs shadow-sm"
+                      >
                         Belum ada pembayaran rutin. Klik <b>+ Tambah</b> untuk
                         mulai.
                       </div>
@@ -1748,31 +2000,41 @@ export default function QuickActionsBar({
                         return (
                           <div
                             key={bill.id}
-                            className="bg-white rounded-2xl p-3 shadow-sm space-y-2"
+                            style={surfaceStyle}
+                            className="rounded-2xl border p-3 shadow-sm space-y-2"
                           >
                             <div className="flex items-start justify-between gap-2.5">
                               <div className="flex items-start gap-2.5 min-w-0">
                                 <div
-                                  className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${meta.badgeClass}`}
+                                  className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                                    isDark ? meta.badgeDark : meta.badgeLight
+                                  }`}
                                 >
                                   <Icon className="w-4 h-4" />
                                 </div>
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                                    <span
+                                      style={elevatedStyle}
+                                      className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border"
+                                    >
                                       {meta.label}
                                     </span>
                                     <span
                                       className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
                                         isPaid
-                                          ? "bg-emerald-50 text-emerald-700"
-                                          : "bg-amber-50 text-amber-700"
+                                          ? isDark
+                                            ? "bg-emerald-500/20 text-emerald-300"
+                                            : "bg-emerald-50 text-emerald-700"
+                                          : isDark
+                                            ? "bg-amber-500/20 text-amber-300"
+                                            : "bg-amber-50 text-amber-700"
                                       }`}
                                     >
                                       {isPaid ? "Sudah Bayar" : `Tgl ${bill.dueDay}`}
                                     </span>
                                   </div>
-                                  <p className="text-sm font-black text-slate-900 mt-0.5 truncate">
+                                  <p className="text-sm font-black mt-0.5 truncate">
                                     {bill.title}
                                   </p>
                                 </div>
@@ -1787,7 +2049,8 @@ export default function QuickActionsBar({
                                     type="button"
                                     onClick={() => openEditBillForm(bill)}
                                     aria-label={`Edit ${bill.title}`}
-                                    className="p-1 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                                    style={{ color: persona.textMuted }}
+                                    className="p-1 rounded-lg hover:opacity-80"
                                   >
                                     <Pencil className="w-3.5 h-3.5" />
                                   </button>
@@ -1799,7 +2062,7 @@ export default function QuickActionsBar({
                                       )
                                     }
                                     aria-label={`Hapus ${bill.title}`}
-                                    className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50"
+                                    className="p-1 rounded-lg text-rose-500 hover:bg-rose-500/10"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -1808,15 +2071,24 @@ export default function QuickActionsBar({
                             </div>
 
                             {isDeleting ? (
-                              <div className="flex items-center justify-between gap-2 bg-rose-50 rounded-xl px-2.5 py-1.5">
-                                <span className="text-[11px] font-bold text-rose-700">
+                              <div
+                                className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
+                                  isDark ? "bg-rose-950/60" : "bg-rose-50"
+                                }`}
+                              >
+                                <span
+                                  className={`text-[11px] font-bold ${
+                                    isDark ? "text-rose-300" : "text-rose-700"
+                                  }`}
+                                >
                                   Hapus tagihan ini?
                                 </span>
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="px-2 py-0.5 rounded-md bg-white text-[11px] font-bold text-slate-600"
+                                    style={surfaceStyle}
+                                    className="px-2 py-0.5 rounded-md border text-[11px] font-bold"
                                   >
                                     Batal
                                   </button>
@@ -1831,7 +2103,10 @@ export default function QuickActionsBar({
                               </div>
                             ) : (
                               <div className="flex items-center justify-between gap-2 pt-0.5">
-                                <span className="text-[10px] font-semibold text-slate-400 truncate">
+                                <span
+                                  style={{ color: persona.textMuted }}
+                                  className="text-[10px] font-semibold truncate"
+                                >
                                   {bill.category} · {walletName}
                                 </span>
                                 {isPaid ? (
@@ -1840,7 +2115,8 @@ export default function QuickActionsBar({
                                     onClick={() =>
                                       handleToggleBillPaidStatus(bill)
                                     }
-                                    className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
+                                    style={elevatedStyle}
+                                    className="px-2.5 py-1 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
                                   >
                                     <RotateCcw className="w-3 h-3" />
                                     <span>Reset</span>
@@ -1850,8 +2126,8 @@ export default function QuickActionsBar({
                                     type="button"
                                     disabled={payingBillId === bill.id}
                                     onClick={() => void handlePayBill(bill)}
-                                    style={{ backgroundColor: persona.accent }}
-                                    className="px-3 py-1 rounded-full text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 disabled:opacity-50 active:scale-95"
+                                    style={heroCtaStyle}
+                                    className="px-3 py-1 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 disabled:opacity-50 active:scale-95"
                                   >
                                     {payingBillId === bill.id ? (
                                       <Loader2 className="w-3 h-3 animate-spin" />

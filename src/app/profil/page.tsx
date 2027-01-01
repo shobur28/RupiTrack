@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   Download,
@@ -65,7 +65,9 @@ function PersonaAvatar({
   return (
     <div
       style={{
-        background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+        backgroundColor: persona.heroFrom,
+        backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+        color: persona.heroText,
       }}
       className={`relative overflow-hidden flex items-center justify-center shadow-sm shrink-0 ${className}`}
     >
@@ -116,35 +118,15 @@ const playSoftBeep = () => {
 
 export default function ProfilPage() {
   const router = useRouter();
-  const personaCtx = usePersona();
+  const { personaId, persona, setPersona, isLocked } = usePersona();
 
-  const rawPersona = personaCtx?.persona as
-    | (Partial<PersonaConfig> & { id?: PersonaId })
-    | undefined;
-  const personaId: PersonaId =
-    (personaCtx?.personaId as PersonaId) ||
-    (rawPersona?.id && rawPersona.id in PERSONAS
-      ? rawPersona.id
-      : DEFAULT_PERSONA.id);
-  const basePersona =
-    personaId in PERSONAS ? PERSONAS[personaId] : DEFAULT_PERSONA;
-
-  const persona: PersonaConfig = {
-    ...basePersona,
-    ...rawPersona,
-    bg: rawPersona?.bg || basePersona.bg,
-    accent: rawPersona?.accent || basePersona.accent,
-    accentSoft: rawPersona?.accentSoft || basePersona.accentSoft,
-    accentText: rawPersona?.accentText || basePersona.accentText,
-    heroFrom: rawPersona?.heroFrom || basePersona.heroFrom,
-    heroTo: rawPersona?.heroTo || basePersona.heroTo,
-    name: rawPersona?.name || basePersona.name,
-    mascotLabel: rawPersona?.mascotLabel || basePersona.mascotLabel,
-    mascotEmoji: rawPersona?.mascotEmoji || basePersona.mascotEmoji,
-    avatarSrc: rawPersona?.avatarSrc || basePersona.avatarSrc,
-  };
-
-  const setPersona = personaCtx?.setPersona ?? (async () => {});
+  const activePersona: PersonaConfig = useMemo(
+    () =>
+      persona ??
+      (personaId && personaId in PERSONAS ? PERSONAS[personaId] : DEFAULT_PERSONA),
+    [persona, personaId]
+  );
+  const isDark = Boolean(activePersona.isDark);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState("Memuat...");
@@ -215,7 +197,7 @@ export default function ProfilPage() {
     const syncPin = () => setHasPin(isPinConfigured());
     window.addEventListener(APP_LOCK_EVENT, syncPin);
 
-    loadProfileData();
+    void loadProfileData();
     return () => window.removeEventListener(APP_LOCK_EVENT, syncPin);
   }, [loadProfileData]);
 
@@ -293,11 +275,11 @@ export default function ProfilPage() {
           const amountColor = isIncome
             ? "#16A34A"
             : isTransfer
-            ? "#64748B"
-            : "#1E293B";
+              ? "#64748B"
+              : "#1E293B";
           const prefix = isIncome ? "+ " : isTransfer ? "" : "- ";
-          const badgeBg = isIncome ? "#ECFDF5" : persona.accentSoft;
-          const badgeText = isIncome ? "#059669" : persona.accentText;
+          const badgeBg = isIncome ? "#ECFDF5" : activePersona.accentSoft;
+          const badgeText = isIncome ? "#059669" : activePersona.accentText;
           const catName = r.categories?.name || "Umum";
           const walletName = (r.wallet_name || "-")
             .replace(/</g, "&lt;")
@@ -344,7 +326,7 @@ export default function ProfilPage() {
             * { box-sizing: border-box; margin: 0; padding: 0; }
             body {
               font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
-              background: ${persona.bg};
+              background: ${activePersona.bg};
               color: #1E293B;
               padding: 32px 24px;
               -webkit-print-color-adjust: exact !important;
@@ -352,7 +334,7 @@ export default function ProfilPage() {
             }
             .container { max-width: 820px; margin: 0 auto; }
             .hero {
-              background: linear-gradient(135deg, ${persona.heroFrom} 0%, ${persona.heroTo} 100%);
+              background: linear-gradient(135deg, ${activePersona.heroFrom} 0%, ${activePersona.heroTo} 100%);
               border-radius: 24px;
               padding: 24px 28px;
               color: #FFFFFF;
@@ -376,18 +358,18 @@ export default function ProfilPage() {
             <div class="hero">
               <div>
                 <div style="font-size:24px;font-weight:800;">RupiTrack</div>
-                <div style="font-size:12px;opacity:0.92;margin-top:4px;">${persona.name} • ${displayName} (${userEmail})</div>
+                <div style="font-size:12px;opacity:0.92;margin-top:4px;">${activePersona.name} • ${displayName} (${userEmail})</div>
                 <div style="font-size:12px;opacity:0.92;">Dicetak ${printedDate} • Streak: ${streakDays} Hari 🔥</div>
               </div>
               <div style="background:rgba(255,255,255,0.25);border-radius:18px;padding:10px 14px;text-align:center;">
-                <div style="font-size:28px;">${persona.mascotEmoji}</div>
-                <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;">${persona.mascotLabel}</div>
+                <div style="font-size:28px;">${activePersona.mascotEmoji}</div>
+                <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;">${activePersona.name.toUpperCase()}</div>
               </div>
             </div>
             <div class="summary-grid">
               <div class="card"><div class="card-label">Total Pemasukan</div><div class="card-value" style="color:#16A34A;">${formatRupiah(totalIncome)}</div></div>
               <div class="card"><div class="card-label">Total Pengeluaran</div><div class="card-value">${formatRupiah(totalExpense)}</div></div>
-              <div class="card" style="background:${persona.accentSoft};"><div class="card-label" style="color:${persona.accentText};">Hemat Voucher</div><div class="card-value" style="color:${persona.accent};">${formatRupiah(totalVoucher)}</div></div>
+              <div class="card" style="background:${activePersona.accentSoft};"><div class="card-label" style="color:${activePersona.accentText};">Hemat Voucher</div><div class="card-value" style="color:${activePersona.accent};">${formatRupiah(totalVoucher)}</div></div>
             </div>
             <div class="table-card">
               <div style="font-size:14px;font-weight:800;">Rincian Transaksi (${rows.length})</div>
@@ -574,34 +556,76 @@ export default function ProfilPage() {
     }
   };
 
+  const cardStyle: React.CSSProperties = {
+    backgroundColor: activePersona.surface,
+    borderColor: activePersona.border,
+    color: activePersona.textPrimary,
+    boxShadow: isDark
+      ? "0 10px 30px rgba(0, 0, 0, 0.35)"
+      : "0 4px 20px rgba(30, 41, 59, 0.05)",
+  };
+
+  const hoverBg = isDark ? "hover:bg-white/5" : "hover:bg-slate-50";
+
   return (
     <main
-      style={{ backgroundColor: persona.bg }}
-      className="min-h-screen px-4 pt-6 pb-28 text-[#1E293B] transition-colors duration-300"
+      aria-hidden={isLocked}
+      style={{
+        backgroundColor: activePersona.bg,
+        color: activePersona.textPrimary,
+      }}
+      className={`min-h-screen px-4 pt-6 pb-28 transition-colors duration-300 ${
+        isLocked ? "pointer-events-none select-none" : ""
+      }`}
     >
       {toast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#1E293B] text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+        <div
+          style={{
+            backgroundColor: isDark ? activePersona.surfaceElevated : "#1E293B",
+            borderColor: activePersona.border,
+            color: "#FFFFFF",
+          }}
+          className="fixed top-5 left-1/2 -translate-x-1/2 z-50 text-xs font-bold px-4 py-2.5 rounded-full shadow-lg border flex items-center gap-2 whitespace-nowrap"
+        >
           <Check className="w-3.5 h-3.5 text-[#FFC34D] stroke-[3]" />
           <span>{toast}</span>
         </div>
       )}
 
-      <header className="mb-5">
+      <header className="mb-5 flex items-center justify-between">
         <h1 className="text-xl font-extrabold tracking-tight">Profil</h1>
+        <span
+          style={{
+            backgroundColor: activePersona.accentSoft,
+            color: activePersona.accentText,
+            borderColor: activePersona.border,
+          }}
+          className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full border"
+        >
+          {activePersona.name}
+        </span>
       </header>
 
-      <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] flex items-center justify-between mb-4">
+      <section
+        style={cardStyle}
+        className="rounded-3xl p-4 border flex items-center justify-between mb-4"
+      >
         <div className="flex items-center gap-3.5 min-w-0">
           <PersonaAvatar
-            persona={persona}
+            persona={activePersona}
             className="w-14 h-14 rounded-full"
             emojiClassName="text-2xl"
           />
           <div className="min-w-0">
             <h2 className="text-base font-extrabold truncate">{displayName}</h2>
-            <p className="text-xs text-slate-500 truncate">{userEmail}</p>
             <p
-              style={{ color: persona.accent }}
+              style={{ color: activePersona.textSecondary }}
+              className="text-xs truncate"
+            >
+              {userEmail}
+            </p>
+            <p
+              style={{ color: activePersona.accent }}
               className="text-[11px] font-semibold mt-0.5"
             >
               {txCount} transaksi tercatat
@@ -610,8 +634,8 @@ export default function ProfilPage() {
         </div>
         <div
           style={{
-            backgroundColor: persona.accentSoft,
-            color: persona.accentText,
+            backgroundColor: activePersona.accentSoft,
+            color: activePersona.accentText,
           }}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold shrink-0"
         >
@@ -620,45 +644,66 @@ export default function ProfilPage() {
         </div>
       </section>
 
-      <section className="bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Palette className="w-4 h-4" style={{ color: persona.accent }} />
-          <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-            Pilih Persona & Tema
-          </p>
+      <section style={cardStyle} className="rounded-3xl p-4 border mb-4">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Palette
+              className="w-4 h-4"
+              style={{ color: activePersona.accent }}
+            />
+            <p className="text-xs font-extrabold uppercase tracking-wider">
+              Pilih Persona & Tema
+            </p>
+          </div>
+          <span
+            style={{ color: activePersona.textMuted }}
+            className="text-[10px] font-bold"
+          >
+            {PERSONA_LIST.length} Tema
+          </span>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 pb-1">
           {PERSONA_LIST.map((p) => {
-            const active = personaId === p.id;
+            const isActive = p.id === personaId;
+            const shortTagline = p.tagline.split("•")[0].trim();
+
             return (
               <button
                 key={p.id}
                 type="button"
-                onClick={() => handleSelectPersona(p.id, p.name)}
+                onClick={() => void handleSelectPersona(p.id, p.name)}
                 style={{
-                  backgroundColor: active ? p.accentSoft : "#F8FAFC",
-                  borderColor: active ? p.accent : "transparent",
+                  backgroundColor: p.heroFrom,
+                  backgroundImage: `linear-gradient(145deg, ${p.heroFrom} 0%, ${p.heroTo} 100%)`,
+                  color: p.heroText,
+                  boxShadow: isActive
+                    ? `0 10px 22px -8px ${p.accent}CC, 0 0 0 2px #FFFFFF`
+                    : "0 4px 12px -6px rgba(15, 23, 42, 0.25)",
                 }}
-                className="relative rounded-2xl p-3 border-2 text-left transition-all active:scale-95"
+                className={`relative min-w-0 w-full p-3.5 rounded-2xl text-left transition-all duration-200 active:scale-[0.98] ${
+                  isActive
+                    ? "ring-2 ring-white/80"
+                    : "opacity-95 hover:opacity-100"
+                }`}
               >
-                {active && (
-                  <span
-                    style={{ backgroundColor: p.accent }}
-                    className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full text-white flex items-center justify-center shadow-sm z-10"
-                  >
+                {isActive && (
+                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-sm">
                     <Check className="w-3 h-3 stroke-[3]" />
                   </span>
                 )}
+
                 <PersonaAvatar
                   persona={p}
-                  className="w-10 h-10 rounded-xl mb-2"
-                  emojiClassName="text-xl"
+                  className="w-11 h-11 rounded-xl mb-2.5"
+                  emojiClassName="text-2xl"
                 />
-                <p className="text-xs font-extrabold text-slate-800 leading-tight">
+
+                <p className="text-[13px] font-extrabold tracking-tight leading-snug truncate pr-6">
                   {p.name}
                 </p>
-                <p className="text-[10px] font-medium text-slate-500 mt-0.5">
-                  {p.tagline}
+                <p className="text-[11px] font-medium opacity-90 truncate mt-0.5">
+                  {shortTagline}
                 </p>
               </button>
             );
@@ -666,22 +711,25 @@ export default function ProfilPage() {
         </div>
       </section>
 
-      <section className="bg-white rounded-3xl p-2 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
-        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 pt-2 pb-1">
+      <section style={cardStyle} className="rounded-3xl p-2 border mb-4">
+        <p
+          style={{ color: activePersona.textMuted }}
+          className="text-[11px] font-bold uppercase tracking-wider px-3 pt-2 pb-1"
+        >
           Laporan & Data
         </p>
 
         <button
           type="button"
-          onClick={handleExportPdf}
+          onClick={() => void handleExportPdf()}
           disabled={exporting}
-          className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50 active:scale-[0.99] transition-all disabled:opacity-60"
+          className={`w-full flex items-center justify-between p-3 rounded-2xl ${hoverBg} active:scale-[0.99] transition-all disabled:opacity-60`}
         >
           <div className="flex items-center gap-3">
             <div
               style={{
-                backgroundColor: persona.accentSoft,
-                color: persona.accent,
+                backgroundColor: activePersona.accentSoft,
+                color: activePersona.accent,
               }}
               className="w-9 h-9 rounded-xl flex items-center justify-center"
             >
@@ -693,22 +741,34 @@ export default function ProfilPage() {
             </div>
             <div className="text-left">
               <p className="text-sm font-bold">Download Laporan PDF</p>
-              <p className="text-[11px] text-slate-400">
-                Sesuai tema {persona.name}
+              <p
+                style={{ color: activePersona.textSecondary }}
+                className="text-[11px]"
+              >
+                Sesuai tema {activePersona.name}
               </p>
             </div>
           </div>
-          <Download className="w-4 h-4 text-slate-300" />
+          <Download
+            className="w-4 h-4"
+            style={{ color: activePersona.textMuted }}
+          />
         </button>
 
         <button
           type="button"
-          onClick={handleExportExcelCsv}
+          onClick={() => void handleExportExcelCsv()}
           disabled={exporting}
-          className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50 active:scale-[0.99] transition-all disabled:opacity-60"
+          className={`w-full flex items-center justify-between p-3 rounded-2xl ${hoverBg} active:scale-[0.99] transition-all disabled:opacity-60`}
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div
+              style={{
+                backgroundColor: isDark ? "rgba(16,185,129,0.16)" : "#ECFDF5",
+                color: isDark ? "#34D399" : "#059669",
+              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+            >
               {exporting ? (
                 <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
@@ -717,37 +777,58 @@ export default function ProfilPage() {
             </div>
             <div className="text-left">
               <p className="text-sm font-bold">Export Excel / CSV</p>
-              <p className="text-[11px] text-slate-400">
+              <p
+                style={{ color: activePersona.textSecondary }}
+                className="text-[11px]"
+              >
                 Unduh seluruh rekap transaksi (.csv)
               </p>
             </div>
           </div>
-          <Download className="w-4 h-4 text-slate-300" />
+          <Download
+            className="w-4 h-4"
+            style={{ color: activePersona.textMuted }}
+          />
         </button>
 
         <button
           type="button"
-          onClick={handleCopyForSheets}
+          onClick={() => void handleCopyForSheets()}
           disabled={exporting}
-          className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50 active:scale-[0.99] transition-all disabled:opacity-60"
+          className={`w-full flex items-center justify-between p-3 rounded-2xl ${hoverBg} active:scale-[0.99] transition-all disabled:opacity-60`}
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div
+              style={{
+                backgroundColor: isDark ? "rgba(59,130,246,0.16)" : "#EFF6FF",
+                color: isDark ? "#60A5FA" : "#2563EB",
+              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+            >
               <Copy className="w-4 h-4" />
             </div>
             <div className="text-left">
               <p className="text-sm font-bold">Salin untuk Google Sheets</p>
-              <p className="text-[11px] text-slate-400">
+              <p
+                style={{ color: activePersona.textSecondary }}
+                className="text-[11px]"
+              >
                 Format TSV siap tempel otomatis
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-300" />
+          <ChevronRight
+            className="w-4 h-4"
+            style={{ color: activePersona.textMuted }}
+          />
         </button>
       </section>
 
-      <section className="bg-white rounded-3xl p-2 shadow-[0_4px_20px_rgba(30,41,59,0.04)] mb-4">
-        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 pt-2 pb-1">
+      <section style={cardStyle} className="rounded-3xl p-2 border mb-4">
+        <p
+          style={{ color: activePersona.textMuted }}
+          className="text-[11px] font-bold uppercase tracking-wider px-3 pt-2 pb-1"
+        >
           Preferensi & Bantuan
         </p>
 
@@ -755,8 +836,8 @@ export default function ProfilPage() {
           <div className="flex items-center gap-3">
             <div
               style={{
-                backgroundColor: persona.accentSoft,
-                color: persona.accent,
+                backgroundColor: activePersona.accentSoft,
+                color: activePersona.accent,
               }}
               className="w-9 h-9 rounded-xl flex items-center justify-center"
             >
@@ -769,7 +850,11 @@ export default function ProfilPage() {
             onClick={handleToggleSfx}
             aria-label="Toggle Efek Suara"
             style={{
-              backgroundColor: sfxEnabled ? persona.accent : "#E2E8F0",
+              backgroundColor: sfxEnabled
+                ? activePersona.accent
+                : isDark
+                  ? "#334155"
+                  : "#E2E8F0",
             }}
             className="w-11 h-6 rounded-full transition-colors p-0.5"
           >
@@ -783,17 +868,27 @@ export default function ProfilPage() {
 
         <div className="flex items-center justify-between p-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-purple-50 text-[#8E6CEF] flex items-center justify-center">
+            <div
+              style={{
+                backgroundColor: isDark ? "rgba(142,108,239,0.18)" : "#F5F3FF",
+                color: isDark ? "#A78BFA" : "#8E6CEF",
+              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+            >
               <Bell className="w-5 h-5" />
             </div>
             <span className="text-sm font-bold">Pengingat Streak</span>
           </div>
           <button
             type="button"
-            onClick={handleToggleNotif}
+            onClick={() => void handleToggleNotif()}
             aria-label="Toggle Pengingat Streak"
             style={{
-              backgroundColor: notifEnabled ? persona.accent : "#E2E8F0",
+              backgroundColor: notifEnabled
+                ? activePersona.accent
+                : isDark
+                  ? "#334155"
+                  : "#E2E8F0",
             }}
             className="w-11 h-6 rounded-full transition-colors p-0.5"
           >
@@ -808,32 +903,46 @@ export default function ProfilPage() {
         <button
           type="button"
           onClick={() => setIsPinModalOpen(true)}
-          className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50 active:scale-[0.99] transition-all"
+          className={`w-full flex items-center justify-between p-3 rounded-2xl ${hoverBg} active:scale-[0.99] transition-all`}
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+            <div
+              style={{
+                backgroundColor: activePersona.surfaceElevated,
+                color: activePersona.textSecondary,
+              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center"
+            >
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="text-left">
               <p className="text-sm font-bold">Keamanan & PIN</p>
-              <p className="text-[11px] text-slate-400">
-                {hasPin ? "PIN 6 digit aktif • Ketuk untuk ubah" : "Belum diatur"}
+              <p
+                style={{ color: activePersona.textSecondary }}
+                className="text-[11px]"
+              >
+                {hasPin
+                  ? "PIN 6 digit aktif • Ketuk untuk ubah"
+                  : "Belum diatur"}
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-300" />
+          <ChevronRight
+            className="w-4 h-4"
+            style={{ color: activePersona.textMuted }}
+          />
         </button>
 
         <button
           type="button"
           onClick={() => setIsFeedbackOpen(true)}
-          className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50 active:scale-[0.99] transition-all"
+          className={`w-full flex items-center justify-between p-3 rounded-2xl ${hoverBg} active:scale-[0.99] transition-all`}
         >
           <div className="flex items-center gap-3">
             <div
               style={{
-                backgroundColor: persona.accentSoft,
-                color: persona.accent,
+                backgroundColor: activePersona.accentSoft,
+                color: activePersona.accent,
               }}
               className="w-9 h-9 rounded-xl flex items-center justify-center"
             >
@@ -841,20 +950,27 @@ export default function ProfilPage() {
             </div>
             <div className="text-left">
               <p className="text-sm font-bold">Kirim Masukan / Lapor Bug</p>
-              <p className="text-[11px] text-slate-400">
+              <p
+                style={{ color: activePersona.textSecondary }}
+                className="text-[11px]"
+              >
                 Saran fitur atau kendala aplikasi
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-300" />
+          <ChevronRight
+            className="w-4 h-4"
+            style={{ color: activePersona.textMuted }}
+          />
         </button>
       </section>
 
       <button
         type="button"
-        onClick={handleLogout}
+        onClick={() => void handleLogout()}
         disabled={loggingOut}
-        className="w-full bg-white rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] flex items-center justify-center gap-2 text-sm font-bold text-rose-500 active:scale-[0.99] transition-transform disabled:opacity-60"
+        style={cardStyle}
+        className="w-full rounded-3xl p-4 border flex items-center justify-center gap-2 text-sm font-bold text-rose-500 active:scale-[0.99] transition-transform disabled:opacity-60"
       >
         {loggingOut ? (
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -869,8 +985,8 @@ export default function ProfilPage() {
         mode={hasPin ? "change" : "create"}
         userId={userId}
         allowSkip={false}
-        accentColor={persona.accent}
-        bgColor={persona.bg}
+        accentColor={activePersona.accent}
+        bgColor={activePersona.bg}
         onClose={() => setIsPinModalOpen(false)}
         onSuccess={() => {
           setHasPin(true);
@@ -893,7 +1009,10 @@ export default function ProfilPage() {
         }}
       />
 
-      <BottomNav onTransactionSaved={() => loadProfileData()} />
+      <BottomNav
+        accentColor={activePersona.accent}
+        onTransactionSaved={() => void loadProfileData()}
+      />
     </main>
   );
 }

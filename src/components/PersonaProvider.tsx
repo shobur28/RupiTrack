@@ -59,6 +59,26 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     [personaId]
   );
 
+  // Sinkronkan tema CSS variables & dark class (termasuk untuk Slate Pro)
+  useEffect(() => {
+    const root = document.documentElement;
+    const isDark = Boolean(persona.isDark);
+    root.dataset.persona = persona.id;
+    root.classList.toggle("dark", isDark);
+    root.style.setProperty("--rt-bg", persona.bg);
+    root.style.setProperty("--rt-surface", persona.surface);
+    root.style.setProperty("--rt-surface-elevated", persona.surfaceElevated);
+    root.style.setProperty("--rt-border", persona.border);
+    root.style.setProperty("--rt-text-primary", persona.textPrimary);
+    root.style.setProperty("--rt-text-secondary", persona.textSecondary);
+    root.style.setProperty("--rt-text-muted", persona.textMuted);
+    root.style.setProperty("--rt-accent", persona.accent);
+    root.style.setProperty("--rt-accent-soft", persona.accentSoft);
+    root.style.setProperty("--rt-accent-text", persona.accentText);
+    root.style.setProperty("--rt-hero-from", persona.heroFrom);
+    root.style.setProperty("--rt-hero-to", persona.heroTo);
+  }, [persona]);
+
   // Load persona & enforce cold-start / kill-app lock
   useEffect(() => {
     try {
@@ -76,7 +96,6 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     setPinEnabled(configured);
     setLockoutSec(getLockoutRemainingSeconds(Date.now()));
     if (configured) {
-      // Selalu kunci saat cold start / kill app (memori sessionUnlocked = false)
       setAppLocked(true);
       setIsLocked(true);
     } else {
@@ -130,9 +149,10 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
   }, [lockoutSec]);
 
   const setPersona = useCallback(async (id: PersonaId) => {
-    setPersonaId(id);
+    const nextId = id in PERSONAS ? id : DEFAULT_PERSONA.id;
+    setPersonaId(nextId);
     try {
-      window.localStorage.setItem(PERSONA_STORAGE_KEY, id);
+      window.localStorage.setItem(PERSONA_STORAGE_KEY, nextId);
     } catch {
       // ignore
     }
@@ -257,6 +277,7 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
   );
 
   const showGate = pinEnabled && isLocked;
+  const isDark = Boolean(persona.isDark);
 
   return (
     <PersonaContext.Provider value={value}>
@@ -270,26 +291,30 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            style={{ backgroundColor: persona.bg }}
-            className="fixed inset-0 z-[999] flex flex-col items-center justify-between px-6 py-10 text-[#1E293B]"
+            style={{
+              backgroundColor: persona.bg,
+              color: persona.textPrimary,
+            }}
+            className="fixed inset-0 z-[999] flex flex-col items-center justify-between px-6 py-10"
           >
             <div className="w-full max-w-sm text-center pt-4">
               <div
                 style={{
-                  background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                  backgroundColor: persona.heroFrom,
+                  backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                  color: persona.heroText,
                 }}
-                className="w-16 h-16 rounded-3xl mx-auto mb-4 flex items-center justify-center text-white shadow-lg"
+                className="w-16 h-16 rounded-3xl mx-auto mb-4 flex items-center justify-center shadow-lg"
               >
                 <Lock className="w-7 h-7" />
               </div>
               <h1 className="text-xl font-extrabold tracking-tight">
                 RupiTrack Terkunci
               </h1>
-              <p className="text-xs text-slate-500 mt-1">
+              <p style={{ color: persona.textMuted }} className="text-xs mt-1">
                 Masukkan 6 digit PIN keamanan untuk membuka aplikasi.
               </p>
 
-              {/* 6 Dot Indicator */}
               <div className="flex items-center justify-center gap-3 mt-7">
                 {[0, 1, 2, 3, 4, 5].map((idx) => {
                   const filled = idx < pinDigits.length;
@@ -297,8 +322,10 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
                     <span
                       key={idx}
                       style={{
-                        backgroundColor: filled ? persona.accent : "#FFFFFF",
-                        borderColor: filled ? persona.accent : "#CBD5E1",
+                        backgroundColor: filled
+                          ? persona.accent
+                          : persona.surface,
+                        borderColor: filled ? persona.accent : persona.border,
                       }}
                       className="w-3.5 h-3.5 rounded-full border-2 transition-all"
                     />
@@ -312,17 +339,16 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
                   <span>Terkunci sementara ({lockoutSec}s)</span>
                 </div>
               ) : pinError ? (
-                <p className="mt-4 text-xs font-bold text-rose-600">
+                <p className="mt-4 text-xs font-bold text-rose-500">
                   {pinError}
                 </p>
               ) : (
-                <p className="mt-4 text-[11px] text-slate-400">
+                <p style={{ color: persona.textMuted }} className="mt-4 text-[11px]">
                   {verifying ? "Memverifikasi PIN..." : "Proteksi layar aktif"}
                 </p>
               )}
             </div>
 
-            {/* Numeric Keypad */}
             <div className="w-full max-w-xs space-y-3">
               <div className="grid grid-cols-3 gap-3">
                 {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
@@ -331,7 +357,12 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
                     type="button"
                     disabled={verifying || lockoutSec > 0}
                     onClick={() => handleKeypadDigit(d)}
-                    className="h-14 rounded-2xl bg-white text-lg font-extrabold text-slate-800 shadow-sm active:scale-95 transition-transform disabled:opacity-50"
+                    style={{
+                      backgroundColor: persona.surface,
+                      color: persona.textPrimary,
+                      borderColor: persona.border,
+                    }}
+                    className="h-14 rounded-2xl border text-lg font-extrabold shadow-sm active:scale-95 transition-transform disabled:opacity-50"
                   >
                     {d}
                   </button>
@@ -341,7 +372,11 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={handleForceLogout}
                   title="Keluar akun & reset PIN"
-                  className="h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center active:scale-95 transition-transform"
+                  className={`h-14 rounded-2xl flex items-center justify-center active:scale-95 transition-transform ${
+                    isDark
+                      ? "bg-rose-950/60 text-rose-300 border border-rose-800/60"
+                      : "bg-rose-50 text-rose-600"
+                  }`}
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -350,7 +385,12 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   disabled={verifying || lockoutSec > 0}
                   onClick={() => handleKeypadDigit("0")}
-                  className="h-14 rounded-2xl bg-white text-lg font-extrabold text-slate-800 shadow-sm active:scale-95 transition-transform disabled:opacity-50"
+                  style={{
+                    backgroundColor: persona.surface,
+                    color: persona.textPrimary,
+                    borderColor: persona.border,
+                  }}
+                  className="h-14 rounded-2xl border text-lg font-extrabold shadow-sm active:scale-95 transition-transform disabled:opacity-50"
                 >
                   0
                 </button>
@@ -360,7 +400,12 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
                   disabled={verifying || pinDigits.length === 0}
                   onClick={handleBackspace}
                   aria-label="Hapus digit"
-                  className="h-14 rounded-2xl bg-white text-slate-600 flex items-center justify-center shadow-sm active:scale-95 transition-transform disabled:opacity-40"
+                  style={{
+                    backgroundColor: persona.surface,
+                    color: persona.textSecondary,
+                    borderColor: persona.border,
+                  }}
+                  className="h-14 rounded-2xl border flex items-center justify-center shadow-sm active:scale-95 transition-transform disabled:opacity-40"
                 >
                   <Delete className="w-5 h-5" />
                 </button>
@@ -370,7 +415,12 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 disabled={verifying || lockoutSec > 0 || pinDigits.length !== 6}
                 onClick={() => void submitPin(pinDigits)}
-                className="w-full py-3.5 rounded-full bg-[#1E293B] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
+                style={{
+                  backgroundColor: persona.heroFrom,
+                  backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                  color: persona.heroText,
+                }}
+                className="w-full py-3.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
               >
                 <Check className="w-4 h-4 text-[#FFC34D] stroke-[3]" />
                 <span>Buka RupiTrack</span>

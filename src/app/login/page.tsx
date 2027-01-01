@@ -88,6 +88,10 @@ const LOGIN_COPY: Record<
   },
 };
 
+function isPersonaId(id: string | undefined): id is PersonaId {
+  return Boolean(id && Object.prototype.hasOwnProperty.call(PERSONAS, id));
+}
+
 function isRateLimitError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const e = err as { status?: number; message?: string; code?: string };
@@ -120,11 +124,11 @@ function PersonaChip({
       whileTap={{ scale: 0.95 }}
       transition={{ type: "spring", stiffness: 450, damping: 24 }}
       style={{
-        backgroundColor: active ? "#FFFFFF" : "rgba(255,255,255,0.78)",
-        borderColor: active ? persona.accent : "rgba(148,163,184,0.22)",
+        backgroundColor: active ? persona.surface : persona.surfaceElevated,
+        borderColor: active ? persona.accent : persona.border,
         boxShadow: active
           ? `0 12px 26px -8px ${persona.accent}66`
-          : "0 4px 12px rgba(15,23,42,0.04)",
+          : "0 4px 12px rgba(15,23,42,0.05)",
       }}
       className="relative rounded-2xl px-2 py-2.5 border-2 flex flex-col items-center gap-1.5 transition-colors"
     >
@@ -139,7 +143,7 @@ function PersonaChip({
       )}
       <div
         style={{
-          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+          backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
         }}
         className="relative overflow-hidden w-10 h-10 rounded-xl flex items-center justify-center text-lg shadow-sm"
       >
@@ -155,7 +159,7 @@ function PersonaChip({
         )}
       </div>
       <span
-        style={{ color: active ? persona.accentText : "#334155" }}
+        style={{ color: active ? persona.accentText : persona.textSecondary }}
         className="text-[10px] font-extrabold leading-tight text-center truncate w-full"
       >
         {persona.name}
@@ -215,9 +219,11 @@ function HeroSlideStage({
           animate={{ y: [-5, 5, -5], rotate: [-4, 4, -4] }}
           transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
           style={{
-            background: `linear-gradient(135deg, ${persona.accent}, #7C3AED)`,
+            backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+            color: persona.heroText,
+            borderColor: persona.surface,
           }}
-          className="absolute left-2 top-3 z-20 w-10 h-10 rounded-2xl text-white flex items-center justify-center shadow-lg border-2 border-white"
+          className="absolute left-2 top-3 z-20 w-10 h-10 rounded-2xl flex items-center justify-center shadow-lg border-2"
         >
           <Mic className="w-4 h-4" />
         </motion.div>
@@ -230,10 +236,11 @@ function HeroSlideStage({
             exit={{ opacity: 0, x: -32, scale: 0.88, rotate: -3 }}
             transition={{ type: "spring", stiffness: 330, damping: 25 }}
             style={{
-              background: `linear-gradient(145deg, ${persona.heroFrom}, ${persona.heroTo})`,
+              backgroundImage: `linear-gradient(145deg, ${persona.heroFrom}, ${persona.heroTo})`,
+              borderColor: persona.surface,
               boxShadow: `0 22px 44px -12px ${persona.accent}88`,
             }}
-            className="relative overflow-hidden w-36 h-36 rounded-[36px] border-4 border-white flex items-center justify-center z-10"
+            className="relative overflow-hidden w-36 h-36 rounded-[36px] border-4 flex items-center justify-center z-10"
           >
             {persona.avatarSrc && !imgFailed ? (
               <img
@@ -262,8 +269,11 @@ function HeroSlideStage({
         <motion.div
           animate={{ y: [5, -5, 5], rotate: [2, -2, 2] }}
           transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
-          style={{ borderColor: `${persona.accent}44` }}
-          className="absolute -right-2 top-1/2 -translate-y-1/2 z-20 bg-white px-3 py-1.5 rounded-full shadow-lg border flex items-center gap-1.5 whitespace-nowrap"
+          style={{
+            backgroundColor: persona.surface,
+            borderColor: persona.border,
+          }}
+          className="absolute -right-2 top-1/2 -translate-y-1/2 z-20 px-3 py-1.5 rounded-full shadow-lg border flex items-center gap-1.5 whitespace-nowrap"
         >
           <Flame className="w-3.5 h-3.5" style={{ color: persona.accent }} />
           <span
@@ -275,7 +285,10 @@ function HeroSlideStage({
         </motion.div>
       </div>
 
-      <div className="w-36 h-1.5 bg-white/80 rounded-full overflow-hidden mt-2.5 shadow-inner">
+      <div
+        style={{ backgroundColor: persona.surfaceElevated }}
+        className="w-36 h-1.5 rounded-full overflow-hidden mt-2.5 shadow-inner"
+      >
         {autoSlide ? (
           <motion.div
             key={`${persona.id}-${progressKey}`}
@@ -283,7 +296,7 @@ function HeroSlideStage({
             animate={{ width: "100%" }}
             transition={{ duration: AUTO_SLIDE_MS / 1000, ease: "linear" }}
             style={{
-              background: `linear-gradient(90deg, ${persona.heroFrom}, ${persona.accent})`,
+              backgroundImage: `linear-gradient(90deg, ${persona.heroFrom}, ${persona.accent})`,
             }}
             className="h-full rounded-full"
           />
@@ -302,10 +315,12 @@ export default function LoginPage() {
   const router = useRouter();
   const { personaId, setPersona } = usePersona();
 
-  const activeId: PersonaId =
-    personaId && personaId in PERSONAS ? personaId : DEFAULT_PERSONA.id;
+  const activeId: PersonaId = isPersonaId(personaId)
+    ? personaId
+    : DEFAULT_PERSONA.id;
   const activePersona: PersonaConfig = PERSONAS[activeId] ?? DEFAULT_PERSONA;
   const activeCopy = LOGIN_COPY[activeId] ?? LOGIN_COPY["rupi-warm"];
+  const isDark = Boolean(activePersona.isDark);
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -445,16 +460,20 @@ export default function LoginPage() {
   return (
     <main
       style={{
-        background: `radial-gradient(circle at 50% 10%, ${activePersona.accent}28 0%, ${activePersona.bg} 42%, ${activePersona.accentSoft} 100%)`,
+        background: `radial-gradient(circle at 50% 10%, ${activePersona.accent}28 0%, ${activePersona.bg} 45%, ${activePersona.accentSoft} 100%)`,
+        color: activePersona.textPrimary,
       }}
-      className="min-h-[100dvh] px-4 py-8 flex flex-col items-center justify-center text-[#1E293B] transition-all duration-500"
+      className="min-h-[100dvh] px-4 py-8 flex flex-col items-center justify-center transition-all duration-500"
     >
       <div className="w-full max-w-md space-y-5">
         <div className="flex items-center justify-between">
           <div className="w-14" />
           <div
-            style={{ borderColor: `${activePersona.accent}33` }}
-            className="inline-flex items-center gap-2 bg-white/95 backdrop-blur px-4 py-1.5 rounded-full shadow-sm border"
+            style={{
+              backgroundColor: activePersona.surface,
+              borderColor: activePersona.border,
+            }}
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full shadow-sm border"
           >
             <Sparkles
               className="w-3.5 h-3.5"
@@ -465,9 +484,10 @@ export default function LoginPage() {
             </span>
             <span
               style={{
-                background: `linear-gradient(135deg, ${activePersona.heroFrom}, ${activePersona.accent})`,
+                backgroundImage: `linear-gradient(135deg, ${activePersona.heroFrom}, ${activePersona.heroTo})`,
+                color: activePersona.heroText,
               }}
-              className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md text-white"
+              className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md"
             >
               AI
             </span>
@@ -477,7 +497,8 @@ export default function LoginPage() {
             type="button"
             onClick={() => setAutoSlide((v) => !v)}
             title={autoSlide ? "Jeda auto-slide" : "Jalankan auto-slide"}
-            className="w-14 flex items-center justify-end gap-1 text-[11px] font-extrabold text-slate-500 hover:text-slate-800 transition-colors"
+            style={{ color: activePersona.textMuted }}
+            className="w-14 flex items-center justify-end gap-1 text-[11px] font-extrabold hover:opacity-80 transition-opacity"
           >
             {autoSlide ? (
               <>
@@ -511,7 +532,7 @@ export default function LoginPage() {
               key={p.id}
               persona={p}
               active={activeId === p.id}
-              onClick={() => handleManualSelect(p.id)}
+              onClick={() => void handleManualSelect(p.id)}
             />
           ))}
         </div>
@@ -536,7 +557,10 @@ export default function LoginPage() {
                   {activeCopy.headlineAccent}
                 </span>
               </h1>
-              <p className="text-xs text-slate-600 mt-1.5 max-w-sm mx-auto leading-relaxed">
+              <p
+                style={{ color: activePersona.textSecondary }}
+                className="text-xs mt-1.5 max-w-sm mx-auto leading-relaxed"
+              >
                 {activeCopy.subline}
               </p>
             </motion.div>
@@ -551,8 +575,8 @@ export default function LoginPage() {
               <span
                 key={label}
                 style={{
-                  backgroundColor: `${activePersona.accentSoft}CC`,
-                  borderColor: `${activePersona.accent}2E`,
+                  backgroundColor: activePersona.accentSoft,
+                  borderColor: activePersona.border,
                   color: activePersona.accentText,
                 }}
                 className="inline-flex items-center gap-1 border px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors duration-300"
@@ -569,14 +593,18 @@ export default function LoginPage() {
 
         <section
           style={{
-            borderColor: `${activePersona.accent}29`,
+            backgroundColor: activePersona.surface,
+            borderColor: activePersona.border,
             boxShadow: `0 20px 44px -14px ${activePersona.accent}38`,
           }}
-          className="bg-white/95 backdrop-blur rounded-[30px] p-5 border transition-all duration-300"
+          className="rounded-[30px] p-5 border transition-all duration-300"
         >
           <div
-            style={{ backgroundColor: activePersona.accentSoft }}
-            className="grid grid-cols-2 p-1 rounded-2xl mb-4 transition-colors duration-300"
+            style={{
+              backgroundColor: activePersona.surfaceElevated,
+              borderColor: activePersona.border,
+            }}
+            className="grid grid-cols-2 p-1 rounded-2xl border mb-4 transition-colors duration-300"
           >
             {(
               [
@@ -596,11 +624,14 @@ export default function LoginPage() {
                   }}
                   style={
                     isActive
-                      ? { color: activePersona.accentText }
-                      : undefined
+                      ? {
+                          backgroundColor: activePersona.surface,
+                          color: activePersona.accentText,
+                        }
+                      : { color: activePersona.textMuted }
                   }
                   className={`py-2.5 rounded-xl text-xs font-extrabold transition-all ${
-                    isActive ? "bg-white shadow-sm" : "text-slate-500"
+                    isActive ? "shadow-sm" : ""
                   }`}
                 >
                   {tab.label}
@@ -623,8 +654,9 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Alamat Email"
                 style={{
-                  backgroundColor: `${activePersona.bg}`,
-                  borderColor: `${activePersona.accent}26`,
+                  backgroundColor: activePersona.surfaceElevated,
+                  borderColor: activePersona.border,
+                  color: activePersona.textPrimary,
                 }}
                 className="w-full rounded-2xl pl-10 pr-4 py-3.5 text-sm font-semibold border focus:outline-none transition-colors"
               />
@@ -646,8 +678,9 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password (min. 6 karakter)"
                 style={{
-                  backgroundColor: `${activePersona.bg}`,
-                  borderColor: `${activePersona.accent}26`,
+                  backgroundColor: activePersona.surfaceElevated,
+                  borderColor: activePersona.border,
+                  color: activePersona.textPrimary,
                 }}
                 className="w-full rounded-2xl pl-10 pr-11 py-3.5 text-sm font-semibold border focus:outline-none transition-colors"
               />
@@ -655,7 +688,8 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label="Toggle password visibility"
-                className="text-slate-400 hover:text-slate-600 absolute right-3.5 top-1/2 -translate-y-1/2"
+                style={{ color: activePersona.textMuted }}
+                className="hover:opacity-80 absolute right-3.5 top-1/2 -translate-y-1/2"
               >
                 {showPassword ? (
                   <EyeOff className="w-4 h-4" />
@@ -666,13 +700,25 @@ export default function LoginPage() {
             </div>
 
             {infoMsg && (
-              <p className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl">
+              <p
+                className={`text-xs font-bold px-3 py-2 rounded-xl border ${
+                  isDark
+                    ? "text-emerald-300 bg-emerald-950/60 border-emerald-800/60"
+                    : "text-emerald-700 bg-emerald-50 border-emerald-200"
+                }`}
+              >
                 {infoMsg}
               </p>
             )}
 
             {errorMsg && (
-              <p className="text-xs font-bold text-rose-600 bg-rose-50 px-3 py-2 rounded-xl">
+              <p
+                className={`text-xs font-bold px-3 py-2 rounded-xl border ${
+                  isDark
+                    ? "text-rose-300 bg-rose-950/60 border-rose-800/60"
+                    : "text-rose-600 bg-rose-50 border-rose-200"
+                }`}
+              >
                 {errorMsg}
               </p>
             )}
@@ -682,10 +728,11 @@ export default function LoginPage() {
               disabled={loading || cooldownSec > 0}
               whileTap={{ scale: 0.98 }}
               style={{
-                background: `linear-gradient(135deg, #0F172A 0%, ${activePersona.heroTo} 145%)`,
+                backgroundImage: `linear-gradient(135deg, ${activePersona.heroFrom}, ${activePersona.heroTo})`,
+                color: activePersona.heroText,
                 boxShadow: `0 12px 24px -8px ${activePersona.accent}88`,
               }}
-              className="w-full py-3.5 rounded-2xl text-white text-sm font-extrabold flex items-center justify-center gap-2 hover:opacity-95 transition-all disabled:opacity-60"
+              className="w-full py-3.5 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2 hover:opacity-95 transition-all disabled:opacity-60"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -708,8 +755,11 @@ export default function LoginPage() {
           </form>
         </section>
 
-        <footer className="pt-1 flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+        <footer
+          style={{ color: activePersona.textMuted }}
+          className="pt-1 flex items-center justify-center gap-1.5 text-[11px] font-medium"
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
           <span>Privasimu prioritas. Data tersimpan aman & terenkripsi.</span>
         </footer>
       </div>

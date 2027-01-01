@@ -7,12 +7,24 @@ export interface PersonaConfig {
   mascotEmoji: string;
   avatarSrc: string;
   tagline: string;
+  isDark: boolean;
+
   bg: string;
+  surface: string;
+  surfaceElevated: string;
+  border: string;
+
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+
   accent: string;
   accentSoft: string;
   accentText: string;
   heroFrom: string;
   heroTo: string;
+  heroText: string;
+
   greetingPrefix: string;
   streakDoneText: string;
   saveToast: (amountLabel: string) => string;
@@ -29,12 +41,20 @@ export const PERSONAS: Record<PersonaId, PersonaConfig> = {
     mascotEmoji: "👛",
     avatarSrc: "/personas/rupi-warm.jpg",
     tagline: "Hangat & Suportif • Si Paling Sabar",
-    bg: "#FFF8EE",
-    accent: "#FF7E36",
-    accentSoft: "#FFF0E6",
-    accentText: "#C2410C",
-    heroFrom: "#FF9F43",
-    heroTo: "#FF6B6B",
+    isDark: false,
+    bg: "#FFF1F5",
+    surface: "#FFFFFF",
+    surfaceElevated: "#FFE4EC",
+    border: "#FBCFE8",
+    textPrimary: "#1F1622",
+    textSecondary: "#5A3A4A",
+    textMuted: "#9D6B82",
+    accent: "#DB2777",
+    accentSoft: "#FCE7F3",
+    accentText: "#BE185D",
+    heroFrom: "#EC4899",
+    heroTo: "#BE185D",
+    heroText: "#FFFFFF",
     greetingPrefix: "Halo",
     streakDoneText: "Pelan-pelan tapi konsisten, dompetmu aman terkendali.",
     saveToast: (amt) => `Sip, ${amt} udah masuk catatan. Santai, masih on track!`,
@@ -54,12 +74,20 @@ export const PERSONAS: Record<PersonaId, PersonaConfig> = {
     mascotEmoji: "💼",
     avatarSrc: "/personas/slate-pro.jpg",
     tagline: "Tegas & Terstruktur • Fokus Run-rate",
-    bg: "#F4F6F9",
-    accent: "#2563EB",
-    accentSoft: "#DBEAFE",
-    accentText: "#1E40AF",
-    heroFrom: "#334155",
-    heroTo: "#1E293B",
+    isDark: true,
+    bg: "#0B1120",
+    surface: "#111827",
+    surfaceElevated: "#1E293B",
+    border: "#334155",
+    textPrimary: "#F8FAFC",
+    textSecondary: "#CBD5E1",
+    textMuted: "#94A3B8",
+    accent: "#3B82F6",
+    accentSoft: "rgba(59, 130, 246, 0.18)",
+    accentText: "#93C5FD",
+    heroFrom: "#1E293B",
+    heroTo: "#0F172A",
+    heroText: "#FFFFFF",
     greetingPrefix: "Selamat datang",
     streakDoneText: "Log harian aktif. Run-rate dan saldo terpantau.",
     saveToast: (amt) => `Tercatat: ${amt}. Saldo & pace diperbarui.`,
@@ -79,12 +107,20 @@ export const PERSONAS: Record<PersonaId, PersonaConfig> = {
     mascotEmoji: "🪙",
     avatarSrc: "/personas/gold-rich.jpg",
     tagline: "Ambisius & Tumbuh • Target Cuan Maksimal",
+    isDark: false,
     bg: "#FFFBEB",
+    surface: "#FFFFFF",
+    surfaceElevated: "#FEF3C7",
+    border: "#FDE68A",
+    textPrimary: "#1E293B",
+    textSecondary: "#475569",
+    textMuted: "#94A3B8",
     accent: "#D97706",
     accentSoft: "#FEF3C7",
     accentText: "#92400E",
     heroFrom: "#F59E0B",
     heroTo: "#B45309",
+    heroText: "#FFFFFF",
     greetingPrefix: "Gas",
     streakDoneText: "Disiplin catat = modal kuat buat naik kelas.",
     saveToast: (amt) => `Mantap, ${amt} tercatat. Jaga surplus buat alokasi!`,
@@ -104,12 +140,20 @@ export const PERSONAS: Record<PersonaId, PersonaConfig> = {
     mascotEmoji: "🌿",
     avatarSrc: "/personas/eco-saver.jpg",
     tagline: "Hemat & Sadar Diri • Habit Lebih Hijau",
-    bg: "#F2FBF5",
-    accent: "#16A34A",
-    accentSoft: "#DCFCE7",
-    accentText: "#166534",
-    heroFrom: "#22C55E",
-    heroTo: "#15803D",
+    isDark: false,
+    bg: "#E6F7EE",
+    surface: "#FFFFFF",
+    surfaceElevated: "#C8EEDB",
+    border: "#6EE7B7",
+    textPrimary: "#06281E",
+    textSecondary: "#14532D",
+    textMuted: "#2E7D5B",
+    accent: "#047857",
+    accentSoft: "#A7F3D0",
+    accentText: "#065F46",
+    heroFrom: "#059669",
+    heroTo: "#064E3B",
+    heroText: "#FFFFFF",
     greetingPrefix: "Hai",
     streakDoneText: "Minim impulse, maksimal sadar diri. Keren!",
     saveToast: (amt) => `Tercatat ${amt}. Satu langkah lagi ke habit yang lebih sadar.`,
@@ -124,7 +168,8 @@ export const PERSONAS: Record<PersonaId, PersonaConfig> = {
   },
 };
 
-export const DEFAULT_PERSONA: PersonaConfig = PERSONAS["rupi-warm"];
+export const DEFAULT_PERSONA_ID: PersonaId = "rupi-warm";
+export const DEFAULT_PERSONA: PersonaConfig = PERSONAS[DEFAULT_PERSONA_ID];
 
 export const PERSONA_LIST: PersonaConfig[] = Object.values(PERSONAS);
 
@@ -134,3 +179,5 @@ export function getPersonaById(id?: string | null): PersonaConfig {
   }
   return DEFAULT_PERSONA;
 }
+
+export const resolvePersona = getPersonaById;

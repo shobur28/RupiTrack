@@ -7,12 +7,28 @@ import {
   setCatatSoundMuted,
   playCatatSound,
 } from "@/lib/catatSound";
+import { usePersona } from "@/components/PersonaProvider";
+import {
+  DEFAULT_PERSONA,
+  PERSONAS,
+  type PersonaConfig,
+  type PersonaId,
+} from "@/lib/personas";
 
 interface CatatSoundToggleProps {
   personaId?: string;
 }
 
+const isPersonaId = (id: string | undefined): id is PersonaId =>
+  Boolean(id && Object.prototype.hasOwnProperty.call(PERSONAS, id));
+
 export default function CatatSoundToggle({ personaId }: CatatSoundToggleProps) {
+  const { personaId: ctxPersonaId, persona: ctxPersona } = usePersona();
+  const resolvedId = personaId || ctxPersonaId;
+  const persona: PersonaConfig = isPersonaId(resolvedId)
+    ? PERSONAS[resolvedId]
+    : ctxPersona ?? DEFAULT_PERSONA;
+
   const [muted, setMuted] = useState(false);
 
   useEffect(() => {
@@ -24,7 +40,7 @@ export default function CatatSoundToggle({ personaId }: CatatSoundToggleProps) {
     setMuted(next);
     setCatatSoundMuted(next);
     if (!next) {
-      playCatatSound("tap", { personaId });
+      playCatatSound("tap", { personaId: resolvedId });
     }
   };
 
@@ -34,7 +50,20 @@ export default function CatatSoundToggle({ personaId }: CatatSoundToggleProps) {
       onClick={handleToggle}
       aria-label={muted ? "Aktifkan suara Catat" : "Bisukan suara Catat"}
       title={muted ? "Suara mati" : "Suara aktif"}
-      className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-slate-600 shadow-sm active:scale-90 transition-transform"
+      style={
+        muted
+          ? {
+              backgroundColor: persona.surfaceElevated,
+              borderColor: persona.border,
+              color: persona.textMuted,
+            }
+          : {
+              backgroundColor: persona.accentSoft,
+              borderColor: persona.border,
+              color: persona.accentText,
+            }
+      }
+      className="w-8 h-8 rounded-full border flex items-center justify-center shadow-sm active:scale-90 transition-all duration-200"
     >
       {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
     </button>

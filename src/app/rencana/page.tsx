@@ -117,65 +117,49 @@ type PlanTab = "waterfall" | "vault" | "stress";
 
 const TIER_META: Record<
   WaterfallTier,
-  { label: string; help: string; badgeBg: string; badgeText: string }
+  { label: string; help: string; badgeCls: string }
 > = {
   bills: {
     label: "1. Tagihan Wajib",
     help: "Dibagi paling dulu biar cicilan & tagihan aman.",
-    badgeBg: "bg-rose-50",
-    badgeText: "text-rose-700",
+    badgeCls: "bg-rose-500/15 text-rose-500",
   },
   buffer: {
     label: "2. Uang Harian",
     help: "Buat makan, ngopi, bensin, & transport.",
-    badgeBg: "bg-amber-50",
-    badgeText: "text-amber-700",
+    badgeCls: "bg-amber-500/15 text-amber-500",
   },
   sinking: {
     label: "3. Tabungan Target",
     help: "Dana darurat atau rencana besar (servis, liburan).",
-    badgeBg: "bg-sky-50",
-    badgeText: "text-sky-700",
+    badgeCls: "bg-sky-500/15 text-sky-400",
   },
   surplus: {
     label: "4. Sisa & Investasi",
     help: "Uang lebih setelah pos utama terpenuhi.",
-    badgeBg: "bg-emerald-50",
-    badgeText: "text-emerald-700",
+    badgeCls: "bg-emerald-500/15 text-emerald-500",
   },
 };
 
 const PERSONA_FLAVOR: Record<
   string,
-  { badge: string; tagline: string; cardBorder: string; heroText: string; surfaceTint: string }
+  { badge: string; tagline: string }
 > = {
-  calmpaper: {
-    badge: "Calm Paper",
+  "rupi-warm": {
+    badge: "Rupi Warm",
     tagline: "Atur pos gaji, tahan belanja impulsif, & uji skenario darurat.",
-    cardBorder: "rgba(30, 41, 59, 0.08)",
-    heroText: "#FFFFFF",
-    surfaceTint: "#FAF7EF",
   },
-  hypearcade: {
-    badge: "Hype Arcade",
-    tagline: "Kunci target, rem belanja dadakan, & jaga streak.",
-    cardBorder: "rgba(15, 23, 42, 0.14)",
-    heroText: "#FFFFFF",
-    surfaceTint: "#FFFBEB",
+  "slate-pro": {
+    badge: "Slate Pro",
+    tagline: "Alokasi ketat, jeda keputusan, & simulasi tekanan kas.",
   },
-  minimalzen: {
-    badge: "Minimal Zen",
-    tagline: "Satu arus uang bulanan, jelas & ringan.",
-    cardBorder: "rgba(15, 23, 42, 0.07)",
-    heroText: "#FFFFFF",
-    surfaceTint: "#F8FAFC",
+  "gold-rich": {
+    badge: "Gold Rich",
+    tagline: "Prioritas aset, rem impulsif, & skenario pertumbuhan.",
   },
-  boldvault: {
-    badge: "Bold Vault",
-    tagline: "Pembagian gaji ketat & siap hadapi bulan berat.",
-    cardBorder: "rgba(15, 23, 42, 0.16)",
-    heroText: "#FFFFFF",
-    surfaceTint: "#F4F5F7",
+  "eco-saver": {
+    badge: "Eco Saver",
+    tagline: "Pos hemat terukur, cooldown sadar diri, & cadangan aman.",
   },
 };
 
@@ -210,12 +194,10 @@ export default function RencanaPage() {
   const { personaId, persona: ctxPersona, isLocked } = usePersona();
   const persona =
     (personaId && personaId in PERSONAS ? PERSONAS[personaId] : ctxPersona) ?? DEFAULT_PERSONA;
+  const isDark = Boolean(persona.isDark);
   const flavor = PERSONA_FLAVOR[persona.id] ?? {
     badge: persona.name ?? "RupiTrack",
     tagline: "Atur pos gaji, tahan belanja impulsif, & uji skenario darurat.",
-    cardBorder: "rgba(30, 41, 59, 0.08)",
-    heroText: "#FFFFFF",
-    surfaceTint: "#FAF7EF",
   };
 
   const [tab, setTab] = useState<PlanTab>("waterfall");
@@ -645,13 +627,34 @@ export default function RencanaPage() {
     }
   };
 
+  const surfaceStyle: React.CSSProperties = {
+    backgroundColor: persona.surface,
+    borderColor: persona.border,
+    color: persona.textPrimary,
+  };
+
+  const elevatedStyle: React.CSSProperties = {
+    backgroundColor: persona.surfaceElevated,
+    borderColor: persona.border,
+    color: persona.textPrimary,
+  };
+
+  const inputStyle: React.CSSProperties = {
+    backgroundColor: isDark ? persona.surfaceElevated : "#FFFFFF",
+    borderColor: persona.border,
+    color: persona.textPrimary,
+  };
+
   return (
     <motion.main
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       aria-hidden={isLocked}
-      style={{ backgroundColor: persona.bg }}
-      className={`min-h-screen overflow-x-hidden px-4 lg:px-6 pt-6 lg:pt-7 pb-28 lg:pb-8 text-[#1E293B] ${
+      style={{
+        backgroundColor: persona.bg,
+        color: persona.textPrimary,
+      }}
+      className={`min-h-screen overflow-x-hidden px-4 lg:px-6 pt-6 lg:pt-7 pb-28 lg:pb-8 transition-colors duration-300 ${
         isLocked ? "pointer-events-none select-none" : ""
       }`}
     >
@@ -661,7 +664,12 @@ export default function RencanaPage() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#1E293B] text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg flex items-center gap-2"
+            style={{
+              backgroundColor: isDark ? persona.surfaceElevated : "#1E293B",
+              borderColor: persona.border,
+              color: "#FFFFFF",
+            }}
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 border text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg flex items-center gap-2"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FFC34D]" />
             <span>{toast}</span>
@@ -671,34 +679,39 @@ export default function RencanaPage() {
 
       {/* Header */}
       <header className="flex items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/"
             aria-label="Kembali ke Beranda"
-            style={{ borderColor: flavor.cardBorder }}
-            className="w-10 h-10 rounded-2xl bg-white border flex items-center justify-center shadow-sm active:scale-95"
+            style={surfaceStyle}
+            className="w-10 h-10 rounded-2xl border flex items-center justify-center shadow-sm active:scale-95 shrink-0"
           >
-            <ArrowLeft className="w-4 h-4 text-slate-700" />
+            <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
+          <div className="min-w-0">
             <span
               style={{ backgroundColor: persona.accentSoft, color: persona.accentText }}
-              className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full"
+              className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full inline-block"
             >
               RupiTrack · {flavor.badge}
             </span>
             <h1 className="text-lg font-black tracking-tight leading-tight mt-0.5">
               Rencana
             </h1>
-            <p className="text-[10px] font-medium text-slate-500">{flavor.tagline}</p>
+            <p style={{ color: persona.textSecondary }} className="text-[10px] font-medium truncate">
+              {flavor.tagline}
+            </p>
           </div>
         </div>
 
         <button
           type="button"
           onClick={() => setTriggerCatat((n) => n + 1)}
-          style={{ backgroundColor: persona.accent }}
-          className="inline-flex items-center gap-1.5 text-white px-3.5 py-2 rounded-2xl text-xs font-extrabold shadow-sm active:scale-95"
+          style={{
+            backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+            color: persona.heroText,
+          }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-extrabold shadow-sm active:scale-95 shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Catat</span>
@@ -708,10 +721,10 @@ export default function RencanaPage() {
       {/* Hero Uang Bulanan */}
       <section
         style={{
-          background: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.accent})`,
-          color: flavor.heroText,
+          backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+          color: persona.heroText,
         }}
-        className="rounded-3xl p-4 lg:p-5 shadow-[0_10px_28px_rgba(15,23,42,0.12)] mb-4"
+        className="rounded-3xl p-4 lg:p-5 shadow-[0_10px_28px_rgba(15,23,42,0.16)] mb-4"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
           <div className="lg:col-span-5 space-y-1.5">
@@ -765,23 +778,27 @@ export default function RencanaPage() {
       {/* Petunjuk Singkat Cara Pakai */}
       {showGuide && (
         <section
-          style={{ borderColor: flavor.cardBorder }}
-          className="bg-white border rounded-3xl p-3.5 mb-4 shadow-sm"
+          style={surfaceStyle}
+          className="border rounded-3xl p-3.5 mb-4 shadow-sm"
         >
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-black text-slate-800">
+            <div className="flex items-center gap-1.5 text-xs font-black">
               <HelpCircle className="w-4 h-4 shrink-0" style={{ color: persona.accentText }} />
               <span>Cara pakai halaman Rencana (3 langkah)</span>
             </div>
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="text-[10px] font-bold text-slate-400 hover:text-slate-700"
+              style={{ color: persona.textMuted }}
+              className="text-[10px] font-bold hover:opacity-80"
             >
               Tutup
             </button>
           </div>
-          <ol className="mt-2 space-y-1 text-[11px] text-slate-600 list-decimal pl-4">
+          <ol
+            style={{ color: persona.textSecondary }}
+            className="mt-2 space-y-1 text-[11px] list-decimal pl-4"
+          >
             <li>
               <b>Pembagian Pos:</b> isi gaji di atas, lalu atur persentase pos sampai pas 100%.
             </li>
@@ -797,8 +814,8 @@ export default function RencanaPage() {
 
       {/* Tabs */}
       <nav
-        style={{ borderColor: flavor.cardBorder }}
-        className="grid grid-cols-3 gap-1.5 bg-white border p-1.5 rounded-2xl shadow-sm mb-4"
+        style={surfaceStyle}
+        className="grid grid-cols-3 gap-1.5 border p-1.5 rounded-2xl shadow-sm mb-4"
       >
         {(
           [
@@ -816,7 +833,7 @@ export default function RencanaPage() {
               style={
                 active
                   ? { backgroundColor: persona.accent, color: "#FFFFFF" }
-                  : { color: "#475569" }
+                  : { color: persona.textSecondary }
               }
               className="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
             >
@@ -830,13 +847,13 @@ export default function RencanaPage() {
       {/* Tab 1: Pembagian Pos */}
       {tab === "waterfall" && (
         <section
-          style={{ borderColor: flavor.cardBorder }}
-          className="bg-white border rounded-3xl p-4 lg:p-5 shadow-[0_4px_20px_rgba(30,41,59,0.04)] space-y-4"
+          style={surfaceStyle}
+          className="border rounded-3xl p-4 lg:p-5 shadow-[0_4px_20px_rgba(15,23,42,0.06)] space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-black">Pembagian Gaji per Pos</h2>
-              <p className="text-[11px] text-slate-500">
+              <p style={{ color: persona.textSecondary }} className="text-[11px]">
                 Terbagi: <b>{totalPercentShare}%</b> · Belum dibagi:{" "}
                 <b>{formatRupiah(unroutedCash)}</b>
               </p>
@@ -844,8 +861,8 @@ export default function RencanaPage() {
             <button
               type="button"
               onClick={openAddRuleModal}
-              style={{ backgroundColor: persona.accent }}
-              className="inline-flex items-center gap-1 text-white px-3.5 py-2 rounded-full text-xs font-extrabold"
+              style={{ backgroundColor: persona.accent, color: "#FFFFFF" }}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-extrabold"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tambah Pos</span>
@@ -860,25 +877,29 @@ export default function RencanaPage() {
               return (
                 <div
                   key={r.id}
-                  style={{ backgroundColor: flavor.surfaceTint, borderColor: flavor.cardBorder }}
+                  style={elevatedStyle}
                   className="rounded-2xl border p-3.5 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-black text-slate-400">#{index + 1}</span>
+                        <span style={{ color: persona.textMuted }} className="text-[10px] font-black">
+                          #{index + 1}
+                        </span>
                         <span
-                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${meta.badgeCls}`}
                         >
                           {meta.label}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-500">
+                        <span style={{ color: persona.textSecondary }} className="text-[10px] font-bold">
                           {r.mode === "percent" ? `${r.value}%` : formatRupiah(r.value)}
                           {r.capAmount ? ` · Maks ${formatRupiah(r.capAmount)}` : ""}
                         </span>
                       </div>
-                      <p className="text-sm font-black text-slate-900 mt-1">{r.name}</p>
-                      <p className="text-[10px] text-slate-500">{meta.help}</p>
+                      <p className="text-sm font-black mt-1">{r.name}</p>
+                      <p style={{ color: persona.textMuted }} className="text-[10px]">
+                        {meta.help}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -887,7 +908,7 @@ export default function RencanaPage() {
                           {formatRupiah(r.funded)}
                         </p>
                         {r.shortfall > 0 && (
-                          <p className="text-[10px] font-bold text-rose-600 tabular-nums">
+                          <p className="text-[10px] font-bold text-rose-500 tabular-nums">
                             Kurang {formatRupiah(r.shortfall)}
                           </p>
                         )}
@@ -896,7 +917,8 @@ export default function RencanaPage() {
                         type="button"
                         onClick={() => openEditRuleModal(r)}
                         aria-label={`Edit ${r.name}`}
-                        className="text-slate-400 hover:text-slate-800 p-1.5 rounded-lg hover:bg-white/70 transition-colors"
+                        style={{ color: persona.textSecondary }}
+                        className="hover:opacity-100 opacity-75 p-1.5 rounded-lg transition-opacity"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -904,14 +926,18 @@ export default function RencanaPage() {
                         type="button"
                         onClick={() => setDeleteTarget({ kind: "rule", rule: r })}
                         aria-label={`Hapus ${r.name}`}
-                        className="text-slate-300 hover:text-rose-500 p-1.5 rounded-lg hover:bg-white/70 transition-colors"
+                        style={{ color: persona.textMuted }}
+                        className="hover:text-rose-500 p-1.5 rounded-lg transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
 
-                  <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    style={{ backgroundColor: isDark ? "rgba(255,255,255,0.1)" : "#E2E8F0" }}
+                    className="h-2 rounded-full overflow-hidden"
+                  >
                     <div
                       style={{
                         width: `${fillPct}%`,
@@ -933,7 +959,7 @@ export default function RencanaPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-black">Daftar Tahan Beli</h2>
-              <p className="text-[11px] text-slate-500">
+              <p style={{ color: persona.textSecondary }} className="text-[11px]">
                 Simpan keinginan belanja di sini dulu. Kalau habis masa tunggu masih perlu, baru beli.
               </p>
             </div>
@@ -942,7 +968,8 @@ export default function RencanaPage() {
                 <button
                   type="button"
                   onClick={handleResetLeakSaved}
-                  className="inline-flex items-center gap-1 bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-full text-xs font-bold shadow-sm active:scale-95"
+                  style={surfaceStyle}
+                  className="inline-flex items-center gap-1 border px-3 py-2 rounded-full text-xs font-bold shadow-sm active:scale-95"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset Terselamat</span>
@@ -951,8 +978,8 @@ export default function RencanaPage() {
               <button
                 type="button"
                 onClick={openAddVaultModal}
-                style={{ backgroundColor: persona.accent }}
-                className="inline-flex items-center gap-1 text-white px-3.5 py-2 rounded-full text-xs font-extrabold"
+                style={{ backgroundColor: persona.accent, color: "#FFFFFF" }}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-extrabold"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Tahan Barang</span>
@@ -962,8 +989,8 @@ export default function RencanaPage() {
 
           {vaultItems.length === 0 ? (
             <div
-              style={{ borderColor: flavor.cardBorder }}
-              className="bg-white border rounded-3xl p-6 text-center text-xs text-slate-500"
+              style={surfaceStyle}
+              className="border rounded-3xl p-6 text-center text-xs opacity-80"
             >
               Belum ada barang di daftar Tahan Beli. Klik <b>+ Tahan Barang</b> untuk mulai.
             </div>
@@ -983,20 +1010,20 @@ export default function RencanaPage() {
                 return (
                   <div
                     key={item.id}
-                    style={{ borderColor: flavor.cardBorder }}
-                    className="bg-white border rounded-3xl p-4 shadow-[0_4px_20px_rgba(30,41,59,0.04)] space-y-3"
+                    style={surfaceStyle}
+                    className="border rounded-3xl p-4 shadow-[0_4px_20px_rgba(15,23,42,0.06)] space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span
                           className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
                             item.status === "aborted"
-                              ? "bg-emerald-50 text-emerald-700"
+                              ? "bg-emerald-500/15 text-emerald-500"
                               : item.status === "bought"
-                                ? "bg-slate-100 text-slate-600"
+                                ? "bg-slate-500/15 text-slate-400"
                                 : isUnlocked
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-indigo-50 text-indigo-700"
+                                  ? "bg-amber-500/20 text-amber-400"
+                                  : "bg-indigo-500/15 text-indigo-400"
                           }`}
                         >
                           {item.status === "aborted"
@@ -1008,8 +1035,13 @@ export default function RencanaPage() {
                                 : `Tunggu ${leftHours} jam lagi`}
                         </span>
                         <h3 className="text-sm font-black mt-1.5">{item.title}</h3>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{item.reason}</p>
-                        <p className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 mt-1.5">
+                        <p style={{ color: persona.textSecondary }} className="text-[11px] mt-0.5">
+                          {item.reason}
+                        </p>
+                        <p
+                          style={{ color: persona.textMuted }}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold mt-1.5"
+                        >
                           <Wallet className="w-3 h-3 shrink-0" />
                           <span>{walletLabel}</span>
                         </p>
@@ -1023,7 +1055,8 @@ export default function RencanaPage() {
                           type="button"
                           onClick={() => openEditVaultModal(item)}
                           aria-label={`Edit ${item.title}`}
-                          className="text-slate-400 hover:text-slate-800 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                          style={{ color: persona.textSecondary }}
+                          className="hover:opacity-100 opacity-75 p-1.5 rounded-lg transition-opacity"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -1031,7 +1064,8 @@ export default function RencanaPage() {
                           type="button"
                           onClick={() => setDeleteTarget({ kind: "vault", item })}
                           aria-label={`Hapus ${item.title}`}
-                          className="text-slate-300 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 transition-colors"
+                          style={{ color: persona.textMuted }}
+                          className="hover:text-rose-500 p-1.5 rounded-lg transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1051,8 +1085,8 @@ export default function RencanaPage() {
                           type="button"
                           disabled={!isUnlocked}
                           onClick={() => void handleExecuteVaultBuy(item)}
-                          style={{ backgroundColor: persona.accent }}
-                          className="flex-1 py-2.5 rounded-full text-white text-xs font-extrabold disabled:opacity-40"
+                          style={{ backgroundColor: persona.accent, color: "#FFFFFF" }}
+                          className="flex-1 py-2.5 rounded-full text-xs font-extrabold disabled:opacity-40"
                         >
                           {isUnlocked ? "Jadi Beli" : "Masih Ditahan"}
                         </button>
@@ -1069,21 +1103,21 @@ export default function RencanaPage() {
       {/* Tab 3: Uji Darurat */}
       {tab === "stress" && (
         <section
-          style={{ borderColor: flavor.cardBorder }}
-          className="bg-white border rounded-3xl p-4 lg:p-5 shadow-[0_4px_20px_rgba(30,41,59,0.04)] space-y-4"
+          style={surfaceStyle}
+          className="border rounded-3xl p-4 lg:p-5 shadow-[0_4px_20px_rgba(15,23,42,0.06)] space-y-4"
         >
           <div>
             <div className="flex items-center gap-2">
               <Waves className="w-4 h-4" style={{ color: persona.accentText }} />
               <h2 className="text-sm font-black">Uji Ketahanan Bulan Ini</h2>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p style={{ color: persona.textSecondary }} className="text-[11px] mt-0.5">
               Geser slider di bawah buat lihat apakah uang bulanan tetap cukup kalau ada kondisi berat.
             </p>
           </div>
 
           <div
-            style={{ backgroundColor: flavor.surfaceTint, borderColor: flavor.cardBorder }}
+            style={elevatedStyle}
             className="space-y-4 rounded-2xl border p-4"
           >
             <div>
@@ -1139,29 +1173,33 @@ export default function RencanaPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-slate-50 p-3.5">
-              <p className="text-[10px] font-extrabold text-slate-400 uppercase">Uang Masuk</p>
+            <div style={elevatedStyle} className="rounded-2xl border p-3.5">
+              <p style={{ color: persona.textMuted }} className="text-[10px] font-extrabold uppercase">
+                Uang Masuk
+              </p>
               <p className="text-base font-black tabular-nums mt-0.5">
                 {formatRupiah(stressResult.effectiveIncome)}
               </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5">
-              <p className="text-[10px] font-extrabold text-slate-400 uppercase">Perkiraan Butuh</p>
+            <div style={elevatedStyle} className="rounded-2xl border p-3.5">
+              <p style={{ color: persona.textMuted }} className="text-[10px] font-extrabold uppercase">
+                Perkiraan Butuh
+              </p>
               <p className="text-base font-black tabular-nums mt-0.5">
                 {formatRupiah(stressResult.totalNeeded)}
               </p>
             </div>
             <div
               className={`rounded-2xl p-3.5 ${
-                stressResult.gap < 0 ? "bg-rose-50" : "bg-emerald-50"
+                stressResult.gap < 0 ? "bg-rose-500/15" : "bg-emerald-500/15"
               }`}
             >
-              <p className="text-[10px] font-extrabold uppercase text-slate-500">
+              <p style={{ color: persona.textSecondary }} className="text-[10px] font-extrabold uppercase">
                 {stressResult.gap < 0 ? "Kurang / Minus" : "Masih Sisa"}
               </p>
               <p
                 className={`text-base font-black tabular-nums mt-0.5 ${
-                  stressResult.gap < 0 ? "text-rose-600" : "text-emerald-700"
+                  stressResult.gap < 0 ? "text-rose-500" : "text-emerald-500"
                 }`}
               >
                 {stressResult.gap < 0 ? "-" : "+"}
@@ -1179,20 +1217,18 @@ export default function RencanaPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-sm rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl space-y-4"
+              style={surfaceStyle}
+              className="w-full max-w-sm rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl space-y-4"
             >
               <div className="space-y-1">
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Konfirmasi Hapus
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <h3 className="text-base font-extrabold">Konfirmasi Hapus</h3>
+                <p style={{ color: persona.textSecondary }} className="text-xs leading-relaxed">
                   {deleteTarget.kind === "rule" ? (
                     <>
                       Hapus pos <b>{deleteTarget.rule.name}</b> dari pembagian gaji?
@@ -1202,7 +1238,7 @@ export default function RencanaPage() {
                       Hapus <b>{deleteTarget.item.title}</b> ({formatRupiah(deleteTarget.item.price)})
                       dari Tahan Beli?
                       {deleteTarget.item.status === "aborted" && (
-                        <span className="block text-[11px] font-bold text-emerald-700 mt-1">
+                        <span className="block text-[11px] font-bold text-emerald-500 mt-1">
                           Nominal Terselamat juga akan dikurangi {formatRupiah(deleteTarget.item.price)}.
                         </span>
                       )}
@@ -1214,7 +1250,8 @@ export default function RencanaPage() {
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(null)}
-                  className="py-3 rounded-full bg-white text-slate-700 text-xs font-extrabold shadow-sm"
+                  style={inputStyle}
+                  className="py-3 rounded-full border text-xs font-extrabold shadow-sm"
                 >
                   Batal
                 </button>
@@ -1238,55 +1275,54 @@ export default function RencanaPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
+              style={surfaceStyle}
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h3 className="text-base font-extrabold">
                     {editingRuleId ? "Edit Pos Gaji" : "Tambah Pos Gaji"}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p style={{ color: persona.textSecondary }} className="text-[11px]">
                     Pos di atas akan diprioritaskan lebih dulu saat gaji masuk.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsRuleModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center"
+                  style={inputStyle}
+                  className="w-8 h-8 rounded-full border flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <form onSubmit={handleSaveRule} className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                    Nama Pos
-                  </label>
+                  <label className="block text-[11px] font-extrabold mb-1">Nama Pos</label>
                   <input
                     type="text"
                     required
                     value={ruleName}
                     onChange={(e) => setRuleName(e.target.value)}
                     placeholder="mis. Cicilan Motor, Makan Siang, Dana Darurat"
-                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-3 text-sm font-bold shadow-sm focus:outline-none"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                      Jenis Pos
-                    </label>
+                    <label className="block text-[11px] font-extrabold mb-1">Jenis Pos</label>
                     <select
                       value={ruleTier}
                       onChange={(e) => setRuleTier(e.target.value as WaterfallTier)}
-                      className="w-full bg-white rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
                     >
                       <option value="bills">1. Tagihan Wajib</option>
                       <option value="buffer">2. Uang Harian</option>
@@ -1295,9 +1331,7 @@ export default function RencanaPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                      Cara Hitung
-                    </label>
+                    <label className="block text-[11px] font-extrabold mb-1">Cara Hitung</label>
                     <select
                       value={ruleMode}
                       onChange={(e) => {
@@ -1305,7 +1339,8 @@ export default function RencanaPage() {
                         setRuleMode(nextMode);
                         setRuleValue(nextMode === "percent" ? "10" : "500.000");
                       }}
-                      className="w-full bg-white rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
                     >
                       <option value="percent">Persen gaji (%)</option>
                       <option value="fixed">Nominal tetap (Rp)</option>
@@ -1314,7 +1349,7 @@ export default function RencanaPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-extrabold mb-1">
                       Jumlah ({ruleMode === "percent" ? "%" : "Rp"})
                     </label>
                     <input
@@ -1328,11 +1363,12 @@ export default function RencanaPage() {
                             : formatThousandsId(e.target.value)
                         )
                       }
-                      className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-extrabold tabular-nums shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-4 py-3 text-sm font-extrabold tabular-nums shadow-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-extrabold mb-1">
                       Batas Maksimal (Opsional)
                     </label>
                     <input
@@ -1341,14 +1377,18 @@ export default function RencanaPage() {
                       value={ruleCap}
                       onChange={(e) => setRuleCap(formatThousandsId(e.target.value))}
                       placeholder="mis. 25.000.000"
-                      className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-extrabold tabular-nums shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-4 py-3 text-sm font-extrabold tabular-nums shadow-sm"
                     />
                   </div>
                 </div>
                 <button
                   type="submit"
-                  style={{ backgroundColor: persona.accent }}
-                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold"
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                    color: persona.heroText,
+                  }}
+                  className="w-full py-3.5 rounded-full text-sm font-extrabold"
                 >
                   {editingRuleId ? "Simpan Perubahan" : "Simpan Pos"}
                 </button>
@@ -1365,35 +1405,36 @@ export default function RencanaPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] lg:p-4"
+            className="fixed inset-0 z-50 flex items-end lg:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] lg:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
-              style={{ backgroundColor: persona.bg }}
-              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl p-5 pb-8 lg:pb-6 shadow-2xl"
+              style={surfaceStyle}
+              className="w-full max-w-md rounded-t-3xl lg:rounded-3xl border p-5 pb-8 lg:pb-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h3 className="text-base font-extrabold">
                     {editingVaultId ? "Edit Rencana Beli" : "Tahan Rencana Beli"}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p style={{ color: persona.textSecondary }} className="text-[11px]">
                     Beri jeda waktu biar nggak impulsif checkout.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsVaultModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center"
+                  style={inputStyle}
+                  className="w-8 h-8 rounded-full border flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <form onSubmit={handleSaveVaultPlan} className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-extrabold mb-1">
                     Nama Barang / Keinginan
                   </label>
                   <input
@@ -1402,12 +1443,13 @@ export default function RencanaPage() {
                     value={vaultTitle}
                     onChange={(e) => setVaultTitle(e.target.value)}
                     placeholder="mis. Headphone, Sepatu Lari, Gadget"
-                    className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-extrabold mb-1">
                       Perkiraan Harga (Rp)
                     </label>
                     <input
@@ -1415,17 +1457,17 @@ export default function RencanaPage() {
                       inputMode="numeric"
                       value={vaultPrice}
                       onChange={(e) => setVaultPrice(formatThousandsId(e.target.value))}
-                      className="w-full bg-white rounded-2xl px-4 py-3 text-sm font-extrabold tabular-nums shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-4 py-3 text-sm font-extrabold tabular-nums shadow-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                      Lama Menunggu
-                    </label>
+                    <label className="block text-[11px] font-extrabold mb-1">Lama Menunggu</label>
                     <select
                       value={vaultCooldown}
                       onChange={(e) => setVaultCooldown(Number(e.target.value) as 24 | 72 | 168)}
-                      className="w-full bg-white rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
                     >
                       <option value={24}>1 Hari (24 jam)</option>
                       <option value={72}>3 Hari (72 jam)</option>
@@ -1435,13 +1477,14 @@ export default function RencanaPage() {
                 </div>
                 {wallets.length > 0 && (
                   <div>
-                    <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    <label className="block text-[11px] font-extrabold mb-1">
                       Pakai Saldo Dompet Mana (Jika Jadi Beli)
                     </label>
                     <select
                       value={vaultWalletId}
                       onChange={(e) => setVaultWalletId(e.target.value)}
-                      className="w-full bg-white rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
+                      style={inputStyle}
+                      className="w-full border rounded-2xl px-3 py-3 text-xs font-bold shadow-sm"
                     >
                       {wallets.map((w) => (
                         <option key={w.id} value={w.id}>
@@ -1452,7 +1495,7 @@ export default function RencanaPage() {
                   </div>
                 )}
                 <div>
-                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-extrabold mb-1">
                     Alasan Beli (Pengingat Diri)
                   </label>
                   <input
@@ -1460,25 +1503,32 @@ export default function RencanaPage() {
                     value={vaultReason}
                     onChange={(e) => setVaultReason(e.target.value)}
                     placeholder="mis. Yang lama sudah rusak / cuma lagi diskon"
-                    className="w-full bg-white rounded-2xl px-4 py-3 text-xs font-semibold shadow-sm"
+                    style={inputStyle}
+                    className="w-full border rounded-2xl px-4 py-3 text-xs font-semibold shadow-sm"
                   />
                 </div>
                 {editingVaultId && (
-                  <label className="flex items-center gap-2 bg-white rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-sm cursor-pointer">
+                  <label
+                    style={inputStyle}
+                    className="flex items-center gap-2 border rounded-2xl px-3.5 py-2.5 text-xs font-bold shadow-sm cursor-pointer"
+                  >
                     <input
                       type="checkbox"
                       checked={resetCooldownOnEdit}
                       onChange={(e) => setResetCooldownOnEdit(e.target.checked)}
                       className="rounded"
                     />
-                    <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                    <RotateCcw className="w-3.5 h-3.5 opacity-70" />
                     <span>Mulai ulang timer tunggu dari sekarang</span>
                   </label>
                 )}
                 <button
                   type="submit"
-                  style={{ backgroundColor: persona.accent }}
-                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold"
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${persona.heroFrom}, ${persona.heroTo})`,
+                    color: persona.heroText,
+                  }}
+                  className="w-full py-3.5 rounded-full text-sm font-extrabold"
                 >
                   {editingVaultId ? "Simpan Perubahan" : "Simpan ke Tahan Beli"}
                 </button>
